@@ -1,0 +1,20 @@
+{
+  "id": "moab-128",
+  "name": "Colorado River Road, Moab",
+  "overpass": "[out:json][timeout:60];way[\"highway\"][\"ref\"~\"^(SR|UT) 128$\"](38.56,-109.62,38.75,-109.30);out geom tags;",
+  "start": [-109.5757, 38.6014],
+  "length_km": 16,
+  "corridor_m": 2200,
+  "near_res_m": 8,
+  "near_dem_zoom": 14,
+  "near_img_zoom": 15,
+  "near_img_res_m": 4,
+  "road_half_width_m": 4.5,
+  "road_blend_m": 14,
+  "far_half_km": 40,
+  "far_res_m": 100,
+  "far_dem_zoom": 10,
+  "far_img_zoom": 12,
+  "far_img_px": 2048,
+  "sun": {"azimuth": 140, "elevation": 38}
+}
