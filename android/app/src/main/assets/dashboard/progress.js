@@ -371,8 +371,81 @@
     });
   }
 
+
+  // One year of days for the calendar heatmap: what was done each day, plus the
+  // weekly-goal and freeze state of the week it falls in.
+  function yearDays(state, year, now) {
+    const goal = state.settings.weeklyGoal || DEFAULT_GOAL;
+    const byDay = new Map();
+    for (const e of entries(state)) {
+      const d = new Date(e.startMs);
+      if (d.getFullYear() !== year) continue;
+      const key = dayStart(e.startMs);
+      const day = byDay.get(key) || { kcal: 0, activeMin: 0, xp: 0, seconds: 0, entries: [] };
+      day.kcal += e.kcal || 0;
+      day.activeMin += e.activeMin || 0;
+      day.xp += xpOf(e);
+      day.seconds += e.seconds || 0;
+      day.entries.push(e);
+      byDay.set(key, day);
+    }
+    const weekMinutes = new Map(weeks(state, now).map((w) => [w.start, w.minutes]));
+    const frozen = new Set(streak(state, now).frozen);
+    const today = dayStart(now);
+    const days = [];
+    for (let d = new Date(year, 0, 1); d.getFullYear() === year; d.setDate(d.getDate() + 1)) {
+      const ms = d.getTime();
+      const w = weekStart(ms);
+      const minutes = weekMinutes.get(w) || 0;
+      days.push({
+        ms,
+        month: d.getMonth(),
+        date: d.getDate(),
+        weekday: (d.getDay() + 6) % 7,
+        future: ms > today,
+        today: ms === today,
+        goalWeek: minutes >= goal,
+        frozenWeek: frozen.has(w),
+        ...(byDay.get(ms) || { kcal: 0, activeMin: 0, xp: 0, seconds: 0, entries: [] }),
+      });
+    }
+    const active = days.filter((d) => d.entries.length);
+    let run = 0;
+    let longestRun = 0;
+    for (const d of days) {
+      run = d.entries.length ? run + 1 : 0;
+      longestRun = Math.max(longestRun, run);
+    }
+    const yearWeeks = new Map();
+    for (const d of days) if (!d.future || d.today) yearWeeks.set(weekStart(d.ms), weekMinutes.get(weekStart(d.ms)) || 0);
+    return {
+      year,
+      days,
+      goal,
+      summary: {
+        workouts: active.reduce((a, d) => a + d.entries.length, 0),
+        activeDays: active.length,
+        kcal: Math.round(active.reduce((a, d) => a + d.kcal, 0)),
+        activeMin: active.reduce((a, d) => a + d.activeMin, 0),
+        bestWeek: Math.max(0, ...yearWeeks.values()),
+        goalWeeks: [...yearWeeks.values()].filter((m) => m >= goal).length,
+        longestRun,
+        yearGoal: goal * 52,
+      },
+    };
+  }
+
+  // The day value that counts as full colour: the 95th-percentile day, so one
+  // huge workout doesn't wash out every other day.
+  function heatCap(values, floor) {
+    const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+    if (!sorted.length) return floor;
+    return Math.max(floor, sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]);
+  }
+
   global.Progress = {
     defaultState, load, summarize, summarizeHiitOnly, kindOf, xpOf, levelOf, weeks, streak, totals,
     records, recordsSetBy, awardTrophies, trophyList, logDaily, smoothed, weekStart, entries, TROPHIES,
+    yearDays, heatCap, dayStart,
   };
 })(window);

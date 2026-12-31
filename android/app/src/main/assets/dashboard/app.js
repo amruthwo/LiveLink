@@ -419,6 +419,7 @@
 
   function back() {
     if (!$('dialog').hidden) return closeDialog();
+    if (!$('daySheet').hidden) return closeDaySheet();
     if (!$('celebrate').hidden) return closeCelebrate();
     if (screen === 'player') return confirmEndPlayer();
     if (screen === 'routine') return setTab('workouts');
@@ -888,6 +889,7 @@
       [Math.round(totals.fatG), 'g fat burned'],
     ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join(''));
 
+    renderYear(now);
     const streak = Progress.streak(state, now);
     set('bestStreak', `Best streak ${streak.best} wk`);
     renderWeekBars(streak.goal, now);
@@ -896,6 +898,139 @@
     renderWeight(useStatute);
     renderRestingHr();
   }
+
+
+  // Year calendar: twelve month grids, each day lit by how much was done. The
+  // brightness and saturation follow the chosen metric on a square-root scale,
+  // capped at the 95th-percentile day. Weeks that met the goal get a bar.
+
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const HEAT = {
+    kcal: { hue: 8, floor: 300, unit: 'kcal', label: 'Calories' },
+    activeMin: { hue: 145, floor: 30, unit: 'active min', label: 'Active minutes' },
+    xp: { hue: 198, floor: 40, unit: 'XP', label: 'XP' },
+  };
+  let shownYear = null;
+  let yearAnimated = false;
+
+  function heatColor(hue, t) {
+    if (t <= 0) return '';
+    // Brighter days also drift warmer (calories glow from ember to gold).
+    const k = Math.sqrt(Math.min(1, t));
+    return `hsl(${Math.round(hue + 22 * k)} ${Math.round(30 + 65 * k)}% ${Math.round(15 + 47 * k)}%)`;
+  }
+
+  function yearRange(now) {
+    const list = Progress.entries(state);
+    const thisYear = new Date(now).getFullYear();
+    const first = list.length ? new Date(list[0].startMs).getFullYear() : thisYear;
+    // In December, next year is one tap away so it can be looked forward to.
+    const last = new Date(now).getMonth() === 11 ? thisYear + 1 : thisYear;
+    return [Math.min(first, thisYear), last];
+  }
+
+  function renderYear(now) {
+    const [firstYear, lastYear] = yearRange(now);
+    const thisYear = new Date(now).getFullYear();
+    if (shownYear == null || shownYear < firstYear || shownYear > lastYear) shownYear = thisYear;
+    const metric = HEAT[state.settings.heatMetric] ? state.settings.heatMetric : 'kcal';
+    const heat = HEAT[metric];
+    const data = Progress.yearDays(state, shownYear, now);
+    const sum = data.summary;
+
+    set('yearLabel', String(shownYear));
+    set('yearTag', shownYear > thisYear ? 'Fresh start' : shownYear === thisYear ? 'This year' : '');
+    $('yearPrev').disabled = shownYear <= firstYear;
+    $('yearNext').disabled = shownYear >= lastYear;
+    for (const b of $('yearMetric').children) b.classList.toggle('on', b.dataset.metric === metric);
+
+    const pct = Math.min(1, sum.activeMin / sum.yearGoal);
+    const ring = $('yearRingFill');
+    const circumference = 2 * Math.PI * 27;
+    ring.style.strokeDasharray = `${circumference}`;
+    ring.style.strokeDashoffset = `${circumference}`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { ring.style.strokeDashoffset = `${circumference * (1 - pct)}`; }));
+    set('yearRingPct', `${Math.round(pct * 100)}%`);
+    html('yearStats', [
+      [sum.workouts, 'workouts'],
+      [sum.activeDays, 'active days'],
+      [sum.kcal.toLocaleString(), 'kcal'],
+      [`${sum.goalWeeks}`, 'goal weeks'],
+      [`${sum.bestWeek}`, 'best week, min'],
+      [`${sum.longestRun}`, sum.longestRun === 1 ? 'day in a row' : 'days in a row'],
+    ].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join(''));
+
+    const cap = Progress.heatCap(data.days.map((d) => d[metric]), heat.floor);
+    const newest = data.days.filter((d) => d.entries.length).pop();
+    let index = 0;
+    const months = MONTHS.map((name, m) => {
+      const days = data.days.filter((d) => d.month === m);
+      const lead = days[0].weekday;
+      const cells = [];
+      for (let i = 0; i < lead; i++) cells.push('<i class="day pad"></i>');
+      for (const d of days) {
+        const color = heatColor(heat.hue, d[metric] / cap);
+        const cls = ['day'];
+        if (d.entries.length) cls.push('lit');
+        if (d.future) cls.push('future');
+        if (d.today) cls.push('today');
+        if (newest && d.ms === newest.ms) cls.push('newest');
+        const delay = yearAnimated ? '' : `animation-delay:${Math.round(index++ * 1.6)}ms;`;
+        cells.push(`<i class="${cls.join(' ')}" data-ms="${d.ms}" style="${color ? `background:${color};color:${color};` : ''}${delay}"></i>`);
+      }
+      // A marker per week row: goal met, or saved by a freeze.
+      const rows = Math.ceil((lead + days.length) / 7);
+      const marks = [];
+      for (let r = 0; r < rows; r++) {
+        const first = days[Math.max(0, r * 7 - lead)];
+        const kind = first.goalWeek ? 'goal' : first.frozenWeek ? 'frozen' : '';
+        marks.push(`<i class="wk ${kind}"></i>`);
+      }
+      return `<div class="month${new Date(now).getFullYear() === shownYear && new Date(now).getMonth() === m ? ' current' : ''}"><span class="month-name">${name}</span><div class="month-body"><div class="wk-col">${marks.join('')}</div><div class="days">${cells.join('')}</div></div></div>`;
+    });
+    const grid = $('yearGrid');
+    grid.classList.toggle('animate', !yearAnimated);
+    grid.innerHTML = months.join('');
+    yearAnimated = true;
+    html('yearScale', [0.08, 0.25, 0.5, 0.75, 1].map((t) => `<i style="background:${heatColor(heat.hue, t)}"></i>`).join(''));
+  }
+
+  function openDaySheet(ms) {
+    const data = Progress.yearDays(state, new Date(ms).getFullYear(), Date.now());
+    const day = data.days.find((d) => d.ms === ms);
+    if (!day) return;
+    set('daySheetTitle', new Date(ms).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }));
+    set('daySheetLine', day.entries.length
+      ? `${Math.round(day.kcal).toLocaleString()} kcal · ${day.activeMin} active min · +${day.xp} XP`
+      : day.future ? 'Still to come.' : 'Rest day.');
+    const list = $('daySheetList');
+    list.textContent = '';
+    for (const entry of day.entries) {
+      const card = workoutCard(entry);
+      card.addEventListener('click', closeDaySheet);
+      list.append(card);
+    }
+    $('daySheet').hidden = false;
+  }
+
+  function closeDaySheet() {
+    $('daySheet').hidden = true;
+  }
+
+  $('yearGrid').addEventListener('click', (e) => {
+    const cell = e.target.closest('.day[data-ms]');
+    if (cell) openDaySheet(Number(cell.dataset.ms));
+  });
+  $('yearPrev').addEventListener('click', () => { shownYear -= 1; renderYear(Date.now()); });
+  $('yearNext').addEventListener('click', () => { shownYear += 1; renderYear(Date.now()); });
+  $('yearMetric').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-metric]');
+    if (!b) return;
+    state.settings.heatMetric = b.dataset.metric;
+    saveState();
+    renderYear(Date.now());
+  });
+  $('daySheet').addEventListener('click', (e) => { if (e.target === $('daySheet')) closeDaySheet(); });
 
   function renderWeekBars(goal, now) {
     const weeks = Progress.weeks(state, now).slice(-12);

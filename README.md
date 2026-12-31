@@ -56,6 +56,7 @@ On the home page, swipe a workout left to delete it (with undo) or right to star
 The app has four tabs (Today, History, Progress, Workouts), with settings behind the gear icon.
 
 - `progress.js` turns workouts into XP, levels, a weekly-goal streak with freezes, about 30 trophies, personal records and the weight trend. It keeps a summary of every workout in `progress.json`, so trophies and totals outlive pruned workout files. Active minutes follow Garmin's intensity minutes: zones 2-3 count once, zones 4-5 twice.
+- The Progress tab opens with a year calendar: twelve month grids where each day's colour gets brighter and warmer with that day's calories (or active minutes or XP), on a square-root scale capped at the 95th-percentile day. A bar beside each week marks a met weekly goal or a freeze, and a ring tracks the year against 52 goal weeks. Tap a day to see its workouts.
 - `hiit.js` holds the exercises and routines (Full, Express, Low impact) and the interval timer. `body.js` draws the muscle maps and the animated figure from key poses.
 - A HIIT session done alongside the watch's HIIT activity is merged with that workout. Without the watch, it's logged on its own with a MET-based calorie estimate.
 - Backup writes one zip -- `progress.json` plus the workout files -- to a file picked once through Android's file picker (`Backup.kt`), and rewrites it after each workout. Restore replaces local data from that zip.

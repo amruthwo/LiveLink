@@ -587,3 +587,61 @@ body.no-nav .snackbar { bottom: 16px; }
 @media (prefers-reduced-motion: reduce) { .wait-pulse { animation: none; } }
 
 .cooldown { margin-top: 8px; }
+
+/* Year calendar */
+.year-head { display: flex; align-items: center; justify-content: space-between; }
+.year-title { text-align: center; }
+.year-title b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; }
+.year-title span { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+.year-nav { width: 40px; height: 40px; border-radius: 20px; background: var(--card-2); color: var(--ink-1); font-size: 24px; line-height: 1; padding: 0; }
+.year-nav:disabled { opacity: 0.25; }
+.year-summary { display: grid; grid-template-columns: 64px auto 1fr; align-items: center; gap: 10px; margin: 10px 0 6px; }
+.year-ring { width: 64px; height: 64px; transform: rotate(-90deg); }
+.year-ring circle { fill: none; stroke-width: 7; }
+.ring-track { stroke: var(--grid); }
+.ring-fill { stroke: var(--z3); stroke-linecap: round; transition: stroke-dashoffset 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); filter: drop-shadow(0 0 4px rgba(47, 201, 111, 0.55)); }
+.year-ring-text b { display: block; font-size: 20px; }
+.year-ring-text span { font-size: 10px; color: var(--ink-2); }
+.year-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; }
+.year-stats .stat b { font-size: 15px; }
+.year-stats .stat span { font-size: 9.5px; }
+.year-seg { display: flex; background: var(--card-2); border-radius: 18px; padding: 3px; margin: 8px 0 10px; }
+.year-seg button { flex: 1; height: 28px; border-radius: 15px; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.year-seg button.on { background: var(--tonal); color: var(--on-tonal); }
+
+.year-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; }
+.month { min-width: 0; }
+.month-name { display: block; font-size: 10px; font-weight: 700; color: var(--ink-3); margin: 0 0 3px 6px; text-transform: uppercase; letter-spacing: 0.6px; }
+.month.current .month-name { color: var(--ink-1); }
+.month-body { display: flex; gap: 2px; }
+.wk-col { display: grid; grid-auto-rows: 1fr; gap: 2px; width: 3px; }
+.wk { border-radius: 2px; }
+.wk.goal { background: var(--z3); box-shadow: 0 0 4px rgba(47, 201, 111, 0.7); }
+.wk.frozen { background: #8fd8ff; }
+.days { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.day { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--card-2); }
+.day.pad { background: transparent; }
+.day.future { background: transparent; box-shadow: inset 0 0 0 1px var(--grid); }
+.day.lit { box-shadow: 0 0 6px -1px currentColor; }
+.day.today { outline: 1.5px solid var(--ink-1); outline-offset: 1px; }
+.year-grid.animate .day:not(.pad) { animation: cell-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+@keyframes cell-in { from { opacity: 0; transform: scale(0.3); } }
+.day.newest { animation: cell-pulse 1.6s ease-out 1.1s 2 !important; }
+@keyframes cell-pulse { 0% { filter: brightness(1); transform: scale(1); } 30% { filter: brightness(1.8); transform: scale(1.45); } 100% { filter: brightness(1); transform: scale(1); } }
+
+.year-legend { display: flex; align-items: center; gap: 5px; margin-top: 10px; font-size: 10px; color: var(--ink-3); flex-wrap: wrap; }
+.year-scale { display: inline-flex; gap: 2px; }
+.year-scale i { width: 10px; height: 10px; border-radius: 2px; }
+.legend-key { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.legend-key i { width: 3px; height: 10px; border-radius: 2px; }
+.key-goal { background: var(--z3); }
+.key-frozen { background: #8fd8ff; }
+
+/* Bottom sheet */
+.sheet-scrim { place-items: end center; padding: 0; }
+.sheet { width: 100%; max-width: 520px; background: #1c1f24; border-radius: 26px 26px 0 0; padding: 10px 16px calc(18px + env(safe-area-inset-bottom)); animation: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); max-height: 75vh; overflow-y: auto; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.sheet-grip { width: 32px; height: 4px; border-radius: 2px; background: var(--ink-3); margin: 0 auto 12px; }
+.sheet h2 { margin: 0 0 4px; font-size: 20px; font-weight: 500; }
+.sheet .muted { margin: 0 0 12px; }
+.sheet .workout-card { width: 100%; margin-bottom: 8px; }

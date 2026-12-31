@@ -14,8 +14,8 @@ android {
         applicationId = "dev.livelink"
         minSdk = 29
         targetSdk = 36
-        versionCode = 300
-        versionName = "3.0.0"
+        versionCode = 301
+        versionName = "3.0.1"
     }
 
     // Release signing comes from keystore.properties (git-ignored). Without it,

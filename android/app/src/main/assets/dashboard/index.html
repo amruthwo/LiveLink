@@ -108,6 +108,28 @@
       <div class="stat-row" id="totals"></div>
     </section>
 
+    <section class="card year-card">
+      <div class="year-head">
+        <button id="yearPrev" class="year-nav" aria-label="Previous year">&#8249;</button>
+        <div class="year-title"><b id="yearLabel"></b><span id="yearTag" class="muted"></span></div>
+        <button id="yearNext" class="year-nav" aria-label="Next year">&#8250;</button>
+      </div>
+      <div class="year-summary">
+        <svg class="year-ring" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="27" class="ring-track"/>
+          <circle id="yearRingFill" cx="32" cy="32" r="27" class="ring-fill"/>
+        </svg>
+        <div class="year-ring-text"><b id="yearRingPct"></b><span>of year goal</span></div>
+        <div id="yearStats" class="year-stats"></div>
+      </div>
+      <div id="yearMetric" class="year-seg" role="tablist">
+        <button data-metric="kcal">Calories</button><button data-metric="activeMin">Active min</button><button data-metric="xp">XP</button>
+      </div>
+      <div id="yearGrid" class="year-grid"></div>
+      <div class="year-legend"><span>Less</span><span id="yearScale" class="year-scale"></span><span>More</span>
+        <span class="legend-key"><i class="key-goal"></i>Goal week</span><span class="legend-key"><i class="key-frozen"></i>Freeze</span></div>
+    </section>
+
     <section class="card">
       <div class="panel-head"><span class="label">Active minutes by week</span><span id="bestStreak" class="read"></span></div>
       <div id="weekBars" class="week-bars"></div>
@@ -312,6 +334,15 @@
       <div id="celebrateRecords"></div>
       <button id="celebrateDone" class="filled wide">Continue</button>
       <button id="celebrateStretch" class="tonal wide cooldown" hidden>Cool down: 9-minute stretch</button>
+    </div>
+  </div>
+
+  <div id="daySheet" class="overlay sheet-scrim" hidden>
+    <div class="sheet">
+      <div class="sheet-grip"></div>
+      <h2 id="daySheetTitle"></h2>
+      <p id="daySheetLine" class="muted"></p>
+      <div id="daySheetList"></div>
     </div>
   </div>
 
