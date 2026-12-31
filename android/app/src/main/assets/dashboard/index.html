@@ -102,6 +102,11 @@
 
   <!-- Progress -->
   <main id="tab-progress" class="view" hidden>
+    <div id="progressTabs" class="sub-tabs" role="tablist">
+      <button data-sub="overview" role="tab" class="on">Overview</button>
+      <button data-sub="trophies" role="tab">Trophies <span id="trophyBadge" class="sub-badge"></span></button>
+    </div>
+    <div id="progress-overview" class="sub-view">
     <section class="card">
       <div class="level-row"><b id="pLevelName">Level 1</b><span id="pLevelXp" class="muted"></span></div>
       <div class="xp-bar"><i id="pXpFill"></i></div>
@@ -136,11 +141,6 @@
     </section>
 
     <section class="card">
-      <div class="panel-head"><span class="label">Trophies</span><span id="trophyCount" class="read"></span></div>
-      <div id="trophies" class="trophies"></div>
-    </section>
-
-    <section class="card">
       <div class="panel-head"><span class="label">Personal records</span></div>
       <div id="records" class="records"></div>
     </section>
@@ -155,6 +155,14 @@
       <div class="panel-head"><span class="label">Resting heart rate</span><span id="restNow" class="read"></span></div>
       <canvas id="restChart" class="chart"></canvas>
     </section>
+    </div>
+
+    <div id="progress-trophies" class="sub-view" hidden>
+    <section class="card">
+      <div class="panel-head"><span class="label">Trophies</span><span id="trophyCount" class="read"></span></div>
+      <div id="trophies" class="trophies"></div>
+    </section>
+    </div>
   </main>
 
   <!-- Workouts -->

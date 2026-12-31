@@ -424,6 +424,7 @@
     if (screen === 'player') return confirmEndPlayer();
     if (screen === 'routine') return setTab('workouts');
     if (screen !== 'home') return goHome();
+    if (tab === 'progress' && progressSub !== 'overview') return setProgressSub('overview');
     if (tab !== 'today') return setTab('today');
     return null;
   }
@@ -1032,6 +1033,22 @@
   });
   $('daySheet').addEventListener('click', (e) => { if (e.target === $('daySheet')) closeDaySheet(); });
 
+  // Progress has two sub-tabs so the page doesn't run on forever.
+  let progressSub = 'overview';
+  function setProgressSub(next) {
+    progressSub = next;
+    for (const b of $('progressTabs').children) b.classList.toggle('on', b.dataset.sub === next);
+    $('progress-overview').hidden = next !== 'overview';
+    $('progress-trophies').hidden = next !== 'trophies';
+    if (next === 'trophies') $('progress-trophies').classList.add('entering');
+    window.scrollTo(0, 0);
+    if (next === 'overview') renderProgress();
+  }
+  $('progressTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sub]');
+    if (b && b.dataset.sub !== progressSub) setProgressSub(b.dataset.sub);
+  });
+
   function renderWeekBars(goal, now) {
     const weeks = Progress.weeks(state, now).slice(-12);
     const top = Math.max(goal * 1.25, ...weeks.map((w) => w.minutes)) || 1;
@@ -1046,7 +1063,9 @@
 
   function renderTrophies(now) {
     const list = Progress.trophyList(state, now);
-    set('trophyCount', `${list.filter((t) => t.earnedMs).length} of ${list.length}`);
+    const earned = list.filter((t) => t.earnedMs).length;
+    set('trophyCount', `${earned} of ${list.length}`);
+    set('trophyBadge', `${earned}/${list.length}`);
     html('trophies', list.map((t) => {
       const bar = !t.earnedMs && t.progress
         ? `<div class="mini-bar"><i style="width:${Math.min(100, t.progress[0] / t.progress[1] * 100)}%"></i></div>` : '';

@@ -645,3 +645,13 @@ body.no-nav .snackbar { bottom: 16px; }
 .sheet h2 { margin: 0 0 4px; font-size: 20px; font-weight: 500; }
 .sheet .muted { margin: 0 0 12px; }
 .sheet .workout-card { width: 100%; margin-bottom: 8px; }
+
+/* Progress sub-tabs */
+.sub-tabs { position: sticky; top: var(--appbar); z-index: 5; display: flex; gap: 4px; background: var(--surface); padding: 2px 0 10px; }
+.sub-tabs button { flex: 1; height: 36px; border-radius: 18px; background: var(--card); color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.sub-tabs button.on { background: var(--tonal); color: var(--on-tonal); }
+.sub-badge { font-size: 11px; font-weight: 500; opacity: 0.75; margin-left: 4px; }
+.sub-view.entering .trophy { animation: trophy-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.sub-view.entering .trophy:nth-child(3n+2) { animation-delay: 40ms; }
+.sub-view.entering .trophy:nth-child(3n) { animation-delay: 80ms; }
+@keyframes trophy-in { from { opacity: 0; transform: translateY(10px) scale(0.92); } }
