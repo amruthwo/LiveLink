@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "LiveLink"
 include(":app")
+include(":tv")
