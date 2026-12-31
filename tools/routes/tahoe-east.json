@@ -1,0 +1,26 @@
+{
+  "id": "tahoe-east",
+  "name": "Lake Tahoe East Shore",
+  "overpass": "[out:json][timeout:60];way[\"highway\"][\"ref\"~\"(NV|SR) 28\"](39.08,-119.97,39.245,-119.90);out geom tags;",
+  "start": [
+    -119.94,
+    39.244
+  ],
+  "length_km": 16,
+  "corridor_m": 2200,
+  "near_res_m": 8,
+  "near_dem_zoom": 14,
+  "near_img_zoom": 15,
+  "near_img_res_m": 4,
+  "road_half_width_m": 4.5,
+  "road_blend_m": 14,
+  "far_half_km": 40,
+  "far_res_m": 100,
+  "far_dem_zoom": 10,
+  "far_img_zoom": 12,
+  "far_img_px": 2048,
+  "sun": {
+    "azimuth": 200,
+    "elevation": 45
+  }
+}

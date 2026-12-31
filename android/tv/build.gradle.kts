@@ -14,8 +14,8 @@ android {
         applicationId = "dev.livelink.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Bake-off builds stay inspectable from chrome://inspect for on-device profiling.
         buildConfigField("boolean", "INSPECTABLE", "true")
     }

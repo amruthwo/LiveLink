@@ -198,11 +198,14 @@ class LiveLinkField extends WatchUi.DataField {
         ].addAll(workoutStep());
     }
 
-    // [routine, step, name hash, intensity] for the watch's current workout
+    // [routine, step, name hash, intensity, target type, target low, target
+    // high, duration type, duration value] for the watch's current workout
     // step, or -1s outside a workout. The name hash is a fallback in case the
     // watch drops step notes; the phone hashes its step names the same way.
+    // Targets and durations use the FIT enums; for a heart rate zone target
+    // the watch gives the zone number as low and high (sometimes swapped).
     private function workoutStep() as Array<Communications.TransmitType> {
-        var none = [-1, -1, -1, -1] as Array<Communications.TransmitType>;
+        var none = [-1, -1, -1, -1, -1, -1, -1, -1, -1] as Array<Communications.TransmitType>;
         if (!(Activity has :getCurrentWorkoutStep)) {
             return none;
         }
@@ -223,7 +226,21 @@ class LiveLinkField extends WatchUi.DataField {
                 index = i != null ? valueOf(i.toNumber()) : -1;
             }
         }
-        return [routine, index, nameHash(step.name), valueOf(step.intensity)];
+        var out = [routine, index, nameHash(step.name), valueOf(step.intensity)] as Array<Communications.TransmitType>;
+        var detail = step.step;
+        if (detail instanceof Activity.WorkoutIntervalStep) {
+            detail = (detail as Activity.WorkoutIntervalStep).activeStep;
+        }
+        if (detail instanceof Activity.WorkoutStep) {
+            var ws = detail as Activity.WorkoutStep;
+            return out.addAll([valueOf(ws.targetType), roundOf(ws.targetValueLow), roundOf(ws.targetValueHigh),
+                               valueOf(ws.durationType), roundOf(ws.durationValue)]);
+        }
+        return out.addAll([-1, -1, -1, -1, -1]);
+    }
+
+    private function roundOf(value as Numeric?) as Number {
+        return value == null ? -1 : value.toFloat().toNumber();
     }
 
     private function nameHash(name as String?) as Number {

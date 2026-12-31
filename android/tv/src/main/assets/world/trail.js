@@ -179,7 +179,11 @@ export function roadMaterial(detail, sun, curve = null) {
         varying vec2 vSheen;     // sun glint, sky reflection
         ${curve ? curve.glsl : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        ${curve ? curve.place : ''}
+        ${curve ? curve.place : `
+        // Past the near terrain (2.8 km) only the coarse horizon terrain is drawn,
+        // which smooths ridges away: sink the far road under it rather than let
+        // a distant switchback float in the sky.
+        transformed.y -= 200.0 * smoothstep(2600.0, 2780.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz));`}
         vRoad = road;
         vec3 V = normalize((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition);
         float rs = max(dot(vec3(V.x, -V.y, V.z), sunDir), 0.0), r2 = rs * rs;
@@ -217,7 +221,7 @@ function terrainMaterial(map, detail, opts) {
   // three.js caches programs by onBeforeCompile's source text, which is the same
   // for the near and far terrain: without its own key, the far terrain could get
   // the near program (no push-down) and swallow the road, or the other way round.
-  m.customProgramCacheKey = () => (opts.far ? 'terrain-far' : 'terrain-near');
+  m.customProgramCacheKey = () => (opts.far ? 'terrain-far' : opts.sink ? 'terrain-verge' : 'terrain-near');
   m.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: detail };
     shader.uniforms.nearBox = { value: opts.nearBox || new THREE.Vector4() };
@@ -238,7 +242,8 @@ function terrainMaterial(map, detail, opts) {
         ${opts.far ? `
         float inside = step(nearBox.x, wp.x) * step(wp.x, nearBox.z) * step(nearBox.y, wp.z) * step(wp.z, nearBox.w);
         float d = distance(wp.xz, camXZ);
-        transformed.y -= 3000.0 * inside * (1.0 - smoothstep(2450.0, 2750.0, d));` : ''}`);
+        transformed.y -= 3000.0 * inside * (1.0 - smoothstep(2450.0, 2750.0, d));` : ''}
+        ${opts.sink ? `transformed.y -= 200.0 * smoothstep(2600.0, 2780.0, distance(wp.xz, camXZ));` : ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec2 vWorldXZ;
@@ -632,6 +637,11 @@ export function vegGeometries(sun) {
     parts.push(b);
   }
   const tree = mergeGeos(parts);
+  // A 30-triangle stand-in for trees more than ~400 m away.
+  const crown = new THREE.IcosahedronGeometry(0.42, 0);
+  crown.scale(1.05, 0.95, 1.05); crown.translate(0, 0.62, 0);
+  shade(crown, sun, (yy) => 0.7 + 0.45 * yy);
+  const farTree = mergeGeos([parts[0], crown]);
 
   const rock = new THREE.DodecahedronGeometry(1, 0);
   const rp = rock.attributes.position;
@@ -641,7 +651,7 @@ export function vegGeometries(sun) {
   }
   rock.translate(0, 0.25, 0);
   shade(rock, sun);
-  return [bush, tree, rock];
+  return [bush, tree, rock, farTree];
 }
 
 function mergeGeos(list) {
@@ -708,10 +718,25 @@ class Placements {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), c = new THREE.Color();
     const up = new THREE.Vector3(0, 1, 0);
     const meshes = [];
+    // Dense forests are more than the Chromecast can draw: keep at most CAP of
+    // each kind per 200 m chunk, and draw only a CORE share of them beyond
+    // ~400 m (the rest are set visible as the rider nears; see update()).
+    const CAP = [300, 280, 200], CORE = [0, 0.3, 0.4];
+    const pick = (i) => (i * 0.6180339887) % 1;
+    const sets = [];
     for (let kind = 0; kind < 3; kind++) {
-      const items = list.filter((i) => d[i + 3] === kind);
+      let items = list.filter((i) => d[i + 3] === kind);
+      if (items.length > CAP[kind]) items = items.sort((a, b) => pick(a) - pick(b)).slice(0, CAP[kind]);
+      sets.push([kind, items.filter((i) => pick(i * 7) < CORE[kind]), false]);
+      sets.push([kind, items.filter((i) => pick(i * 7) >= CORE[kind]), true]);
+    }
+    const drawn = [];
+    for (const [kind, items, nearOnly] of sets) {
       if (!items.length) continue;
+      drawn.push(...items);
       const mesh = new THREE.InstancedMesh(this.geos[kind], this.mat, items.length);
+      mesh.userData.nearOnly = nearOnly;
+      if (kind === 1 && !nearOnly) mesh.userData.lod = [this.geos[1], this.geos[3]];
       items.forEach((i, j) => {
         const s = d[i + 4], spin = (i * 0.618) % 6.283;
         q.setFromAxisAngle(up, spin);
@@ -728,7 +753,7 @@ class Placements {
       meshes.push(mesh);
       this.group.add(mesh);
     }
-    if (this.F >= 12 && list.length) meshes.push(this.shadows(list));
+    if (this.F >= 12 && drawn.length) meshes.push(this.shadows(drawn));
     return meshes;
   }
 
@@ -774,7 +799,10 @@ class Placements {
     for (const k of want) if (!this.chunks.has(k) && budget-- > 0) this.chunks.set(k, this.build(k));
     // Contact shadows only within ~400 m: beyond that they're a pixel or two and
     // the blending still costs the GPU.
-    for (const [k, meshes] of this.chunks) for (const m of meshes) if (m.userData.shadow) m.visible = k - k0 <= 2;
+    for (const [k, meshes] of this.chunks) for (const m of meshes) {
+      if (m.userData.shadow || m.userData.nearOnly) m.visible = k - k0 <= 2;
+      if (m.userData.lod) m.geometry = m.userData.lod[k - k0 <= 2 ? 0 : 1];
+    }
   }
 
   get count() { let n = 0; for (const ms of this.chunks.values()) for (const m of ms) n += m.count; return n; }
@@ -834,11 +862,13 @@ export async function loadTrail(id, scene, renderer) {
   const near = new TiledTerrain(nearGrid, nearImg, nearMat,
     [[450, 1], [1300, 2], [2800, 4]], 128, sun, group);
   const far = new TiledTerrain(farGrid, farImg, terrainMaterial(farTex, detail, { far: true, nearBox, camXZ }),
-    [[4000, 1], [14000, 2], [60000, 4]], 80, sun, group);
+    // Under the near terrain (~2.8 km) it's pushed out of sight, so full detail there was wasted.
+    [[5000, 2], [16000, 4], [60000, 8]], 80, sun, group);
 
   const route = new TrailRoute(meta);
   const road = roadMesh(route, detail, sun); road.userData.layer = 'road'; group.add(road);
-  const vergeMeshes = buildVerge(route, meta.verge.offsets, vergeData, vergeCol, nearMat, sun, nearImg);
+  // The verge runs the whole route, so it sinks out of sight past the near terrain like the road.
+  const vergeMeshes = buildVerge(route, meta.verge.offsets, vergeData, vergeCol, terrainMaterial(nearTex, detail, { camXZ, sink: true }), sun, nearImg);
   for (const m of vergeMeshes) group.add(m);
   const posts = buildPosts(route, meta.verge.offsets, vergeData, sun); posts.userData.layer = 'posts'; group.add(posts);
   const waterMat = waterMaterial(detail, sun);

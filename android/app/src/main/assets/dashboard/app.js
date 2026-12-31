@@ -250,7 +250,8 @@
 
   // Ride plans (plans.js): spoken knob cues for the step the watch is on, so they
   // reach the earbuds. The TV shows the same steps.
-  let rideCue = { idx: -1, warned: -1, startT: 0 };
+  // Route plans end each step by distance (metres), the others by time.
+  let rideCue = { idx: -1, warned: -1, startT: 0, startD: 0 };
   function turnWords(d, k) {
     if (d === 1) return 'a quarter turn up';
     if (d > 1) return `${d} quarter turns up`;
@@ -262,19 +263,23 @@
     const i = num(p[F.STEP_INDEX]);
     if (!plan || p[F.TIMER_STATE] !== TIMER_ON || i == null || i < 0 || i >= plan.steps.length) return;
     const t = p[F.TIMER_MS] / 1000, st = plan.steps[i], nx = plan.steps[i + 1];
+    const d = num(p[F.DISTANCE]) ?? 0, speed = Math.max(3, (num(p[F.SPEED]) ?? 0) / 100);
     if (i !== rideCue.idx) {
       const prev = plan.steps[rideCue.idx];
       const planned = plan.steps.slice(0, i).reduce((acc, s) => acc + s.seconds, 0);
       rideCue.startT = prev ? t : Math.min(t, planned);
+      const plannedM = plan.steps.slice(0, i).reduce((acc, s) => acc + (s.meters || 0), 0);
+      rideCue.startD = prev ? d : Math.min(d, plannedM);
       if (!prev) say(`${plan.name}. Knob ${st.knob}: fully off, then ${st.knob} quarter turns.`);
       else say(`${st.knob !== prev.knob ? turnWords(st.knob - prev.knob, st.knob) + ', ' : ''}knob ${st.knob}.`);
       rideCue.idx = i;
       rideCue.warned = -1;
     }
-    const left = st.seconds - (t - rideCue.startT);
+    const left = st.meters ? (st.meters - (d - rideCue.startD)) / speed : st.seconds - (t - rideCue.startT);
     if (nx && nx.knob !== st.knob && left <= 11 && left > 4 && rideCue.warned !== i) {
       rideCue.warned = i;
-      say(`In 10 seconds, ${turnWords(nx.knob - st.knob, nx.knob)}.`);
+      const ahead = nx.grade != null && Math.abs(nx.grade) >= 2 ? ` ${nx.grade > 0 ? 'Climbing' : 'Descending'} at ${Math.abs(Math.round(nx.grade))} percent.` : '';
+      say(`In 10 seconds, ${turnWords(nx.knob - st.knob, nx.knob)}.${ahead}`);
     }
   }
 

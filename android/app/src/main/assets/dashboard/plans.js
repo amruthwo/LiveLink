@@ -109,5 +109,605 @@ window.RIDE_PLANS = {
     "note": "Back to 2 quarter turns. Easy spin."
    }
   ]
+ },
+ "7": {
+  "id": "big_sur",
+  "name": "Big Sur Rollers",
+  "code": 7,
+  "cadence": [
+   80,
+   90
+  ],
+  "trail": "big-sur",
+  "blurb": "Coastal rollers over Bixby Bridge, three short climbs.",
+  "by": "distance",
+  "steps": [
+   {
+    "name": "Warm up k3",
+    "kind": "warmup",
+    "meters": 1700,
+    "knob": 3,
+    "seconds": 212,
+    "grade": 1.7,
+    "at": 0,
+    "note": "3/4 turn from off. +2% from km 0.0."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 750,
+    "knob": 1,
+    "seconds": 94,
+    "grade": -3.2,
+    "at": 1700,
+    "note": "1/4 turn from off. -3% from km 1.7."
+   },
+   {
+    "name": "Climb k6",
+    "kind": "work",
+    "meters": 750,
+    "knob": 6,
+    "seconds": 94,
+    "grade": 4.2,
+    "at": 2450,
+    "note": "1 1/2 turns from off. +4% from km 2.5."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 1400,
+    "knob": 1,
+    "seconds": 175,
+    "grade": -2.2,
+    "at": 3200,
+    "note": "1/4 turn from off. -2% from km 3.2."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 2800,
+    "knob": 7,
+    "seconds": 350,
+    "grade": 4.6,
+    "at": 4600,
+    "note": "1 3/4 turns from off. +5% from km 4.6."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 3700,
+    "knob": 1,
+    "seconds": 462,
+    "grade": -4.1,
+    "at": 7400,
+    "note": "1/4 turn from off. -4% from km 7.4."
+   },
+   {
+    "name": "Climb k3",
+    "kind": "work",
+    "meters": 1000,
+    "knob": 3,
+    "seconds": 125,
+    "grade": 3.1,
+    "at": 11100,
+    "note": "3/4 turn from off. +3% from km 11.1."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 500,
+    "knob": 7,
+    "seconds": 62,
+    "grade": 5.1,
+    "at": 12100,
+    "note": "1 3/4 turns from off. +5% from km 12.1."
+   },
+   {
+    "name": "Rolling k1",
+    "kind": "rest",
+    "meters": 1800,
+    "knob": 1,
+    "seconds": 225,
+    "grade": -1.4,
+    "at": 12600,
+    "note": "1/4 turn from off. -1% from km 12.6."
+   },
+   {
+    "name": "Cool down k2",
+    "kind": "cooldown",
+    "meters": 1500,
+    "knob": 2,
+    "seconds": 188,
+    "grade": 0.1,
+    "at": 14400,
+    "note": "1/2 turn from off. +0% from km 14.4."
+   }
+  ]
+ },
+ "8": {
+  "id": "tahoe_shore",
+  "name": "Tahoe Shoreline",
+  "code": 8,
+  "cadence": [
+   80,
+   90
+  ],
+  "trail": "tahoe-east",
+  "blurb": "Easy lakeside miles, then two climbs above Sand Harbor.",
+  "by": "distance",
+  "steps": [
+   {
+    "name": "Warm up k1",
+    "kind": "warmup",
+    "meters": 2300,
+    "knob": 1,
+    "seconds": 288,
+    "grade": -1.4,
+    "at": 0,
+    "note": "1/4 turn from off. -1% from km 0.0."
+   },
+   {
+    "name": "Flat k2",
+    "kind": "rest",
+    "meters": 2650,
+    "knob": 2,
+    "seconds": 331,
+    "grade": 0.2,
+    "at": 2300,
+    "note": "1/2 turn from off. +0% from km 2.3."
+   },
+   {
+    "name": "Flat k1",
+    "kind": "rest",
+    "meters": 1400,
+    "knob": 1,
+    "seconds": 175,
+    "grade": -0.8,
+    "at": 4950,
+    "note": "1/4 turn from off. -1% from km 5.0."
+   },
+   {
+    "name": "Flat k2",
+    "kind": "rest",
+    "meters": 700,
+    "knob": 2,
+    "seconds": 88,
+    "grade": 0.7,
+    "at": 6350,
+    "note": "1/2 turn from off. +1% from km 6.3."
+   },
+   {
+    "name": "Climb k5",
+    "kind": "work",
+    "meters": 1550,
+    "knob": 5,
+    "seconds": 194,
+    "grade": 4.0,
+    "at": 7050,
+    "note": "1 1/4 turns from off. +4% from km 7.0."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 600,
+    "knob": 1,
+    "seconds": 75,
+    "grade": -3.0,
+    "at": 8600,
+    "note": "1/4 turn from off. -3% from km 8.6."
+   },
+   {
+    "name": "Rolling k2",
+    "kind": "rest",
+    "meters": 1250,
+    "knob": 2,
+    "seconds": 156,
+    "grade": 1.2,
+    "at": 9200,
+    "note": "1/2 turn from off. +1% from km 9.2."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 1050,
+    "knob": 7,
+    "seconds": 131,
+    "grade": 5.4,
+    "at": 10450,
+    "note": "1 3/4 turns from off. +5% from km 10.4."
+   },
+   {
+    "name": "Climb k6",
+    "kind": "work",
+    "meters": 1350,
+    "knob": 6,
+    "seconds": 169,
+    "grade": 5.1,
+    "at": 11500,
+    "note": "1 1/2 turns from off. +5% from km 11.5."
+   },
+   {
+    "name": "Rolling k3",
+    "kind": "work",
+    "meters": 850,
+    "knob": 3,
+    "seconds": 106,
+    "grade": 1.3,
+    "at": 12850,
+    "note": "3/4 turn from off. +1% from km 12.8."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 700,
+    "knob": 1,
+    "seconds": 88,
+    "grade": -4.7,
+    "at": 13700,
+    "note": "1/4 turn from off. -5% from km 13.7."
+   },
+   {
+    "name": "Cool down k2",
+    "kind": "cooldown",
+    "meters": 1500,
+    "knob": 2,
+    "seconds": 188,
+    "grade": 1.8,
+    "at": 14400,
+    "note": "1/2 turn from off. +2% from km 14.4."
+   }
+  ]
+ },
+ "9": {
+  "id": "red_rock",
+  "name": "Red Rock Loop",
+  "code": 9,
+  "cadence": [
+   80,
+   90
+  ],
+  "trail": "red-rock",
+  "blurb": "Climb 8 km to the high point, then fly back down.",
+  "by": "distance",
+  "steps": [
+   {
+    "name": "Warm up k3",
+    "kind": "warmup",
+    "meters": 2000,
+    "knob": 3,
+    "seconds": 250,
+    "grade": 4.1,
+    "at": 0,
+    "note": "3/4 turn from off. +4% from km 0.0."
+   },
+   {
+    "name": "Climb k5",
+    "kind": "work",
+    "meters": 900,
+    "knob": 5,
+    "seconds": 112,
+    "grade": 4.0,
+    "at": 2000,
+    "note": "1 1/4 turns from off. +4% from km 2.0."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 1350,
+    "knob": 7,
+    "seconds": 169,
+    "grade": 5.3,
+    "at": 2900,
+    "note": "1 3/4 turns from off. +5% from km 2.9."
+   },
+   {
+    "name": "Rolling k6",
+    "kind": "work",
+    "meters": 1100,
+    "knob": 6,
+    "seconds": 138,
+    "grade": 1.0,
+    "at": 4250,
+    "note": "1 1/2 turns from off. +1% from km 4.2."
+   },
+   {
+    "name": "Climb k8",
+    "kind": "work",
+    "meters": 1700,
+    "knob": 8,
+    "seconds": 212,
+    "grade": 7.3,
+    "at": 5350,
+    "note": "2 turns from off. +7% from km 5.3."
+   },
+   {
+    "name": "Rolling k4",
+    "kind": "work",
+    "meters": 700,
+    "knob": 4,
+    "seconds": 88,
+    "grade": 1.5,
+    "at": 7050,
+    "note": "1 turn from off. +1% from km 7.0."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 3000,
+    "knob": 1,
+    "seconds": 375,
+    "grade": -4.1,
+    "at": 7750,
+    "note": "1/4 turn from off. -4% from km 7.8."
+   },
+   {
+    "name": "Climb k3",
+    "kind": "work",
+    "meters": 700,
+    "knob": 3,
+    "seconds": 88,
+    "grade": 3.9,
+    "at": 10750,
+    "note": "3/4 turn from off. +4% from km 10.8."
+   },
+   {
+    "name": "Descent k1",
+    "kind": "rest",
+    "meters": 2950,
+    "knob": 1,
+    "seconds": 369,
+    "grade": -3.4,
+    "at": 11450,
+    "note": "1/4 turn from off. -3% from km 11.4."
+   },
+   {
+    "name": "Cool down k2",
+    "kind": "cooldown",
+    "meters": 1500,
+    "knob": 2,
+    "seconds": 188,
+    "grade": 0.6,
+    "at": 14400,
+    "note": "1/2 turn from off. +1% from km 14.4."
+   }
+  ]
+ },
+ "10": {
+  "id": "sun_road",
+  "name": "Going-to-the-Sun",
+  "code": 10,
+  "cadence": [
+   80,
+   90
+  ],
+  "trail": "sun-road",
+  "blurb": "Easy along McDonald Creek, then a steady 8 km climb.",
+  "by": "distance",
+  "steps": [
+   {
+    "name": "Warm up k3",
+    "kind": "warmup",
+    "meters": 1900,
+    "knob": 3,
+    "seconds": 238,
+    "grade": 1.0,
+    "at": 0,
+    "note": "3/4 turn from off. +1% from km 0.0."
+   },
+   {
+    "name": "Flat k2",
+    "kind": "rest",
+    "meters": 1400,
+    "knob": 2,
+    "seconds": 175,
+    "grade": 0.2,
+    "at": 1900,
+    "note": "1/2 turn from off. +0% from km 1.9."
+   },
+   {
+    "name": "Rolling k3",
+    "kind": "work",
+    "meters": 1750,
+    "knob": 3,
+    "seconds": 219,
+    "grade": 1.2,
+    "at": 3300,
+    "note": "3/4 turn from off. +1% from km 3.3."
+   },
+   {
+    "name": "Flat k2",
+    "kind": "rest",
+    "meters": 2000,
+    "knob": 2,
+    "seconds": 250,
+    "grade": 0.0,
+    "at": 5050,
+    "note": "1/2 turn from off. +0% from km 5.0."
+   },
+   {
+    "name": "Rolling k3",
+    "kind": "work",
+    "meters": 1250,
+    "knob": 3,
+    "seconds": 156,
+    "grade": 0.8,
+    "at": 7050,
+    "note": "3/4 turn from off. +1% from km 7.0."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 700,
+    "knob": 7,
+    "seconds": 88,
+    "grade": 4.8,
+    "at": 8300,
+    "note": "1 3/4 turns from off. +5% from km 8.3."
+   },
+   {
+    "name": "Climb k6",
+    "kind": "work",
+    "meters": 1000,
+    "knob": 6,
+    "seconds": 125,
+    "grade": 4.2,
+    "at": 9000,
+    "note": "1 1/2 turns from off. +4% from km 9.0."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 1600,
+    "knob": 7,
+    "seconds": 200,
+    "grade": 5.9,
+    "at": 10000,
+    "note": "1 3/4 turns from off. +6% from km 10.0."
+   },
+   {
+    "name": "Climb k6",
+    "kind": "work",
+    "meters": 550,
+    "knob": 6,
+    "seconds": 69,
+    "grade": 4.0,
+    "at": 11600,
+    "note": "1 1/2 turns from off. +4% from km 11.6."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 2250,
+    "knob": 7,
+    "seconds": 281,
+    "grade": 5.9,
+    "at": 12150,
+    "note": "1 3/4 turns from off. +6% from km 12.2."
+   },
+   {
+    "name": "Cool down k2",
+    "kind": "cooldown",
+    "meters": 1500,
+    "knob": 2,
+    "seconds": 188,
+    "grade": 5.4,
+    "at": 14400,
+    "note": "1/2 turn from off. +5% from km 14.4."
+   }
+  ]
+ },
+ "11": {
+  "id": "trail_ridge",
+  "name": "Trail Ridge Climb",
+  "code": 11,
+  "cadence": [
+   80,
+   90
+  ],
+  "trail": "trail-ridge",
+  "blurb": "The big one: 14 km of climbing toward the tundra.",
+  "by": "distance",
+  "steps": [
+   {
+    "name": "Warm up k1",
+    "kind": "warmup",
+    "meters": 1150,
+    "knob": 1,
+    "seconds": 144,
+    "grade": -0.5,
+    "at": 0,
+    "note": "1/4 turn from off. -0% from km 0.0."
+   },
+   {
+    "name": "Climb k3",
+    "kind": "work",
+    "meters": 850,
+    "knob": 3,
+    "seconds": 106,
+    "grade": 3.1,
+    "at": 1150,
+    "note": "3/4 turn from off. +3% from km 1.1."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 600,
+    "knob": 7,
+    "seconds": 75,
+    "grade": 5.1,
+    "at": 2000,
+    "note": "1 3/4 turns from off. +5% from km 2.0."
+   },
+   {
+    "name": "Rolling k5",
+    "kind": "work",
+    "meters": 550,
+    "knob": 5,
+    "seconds": 69,
+    "grade": 1.5,
+    "at": 2600,
+    "note": "1 1/4 turns from off. +2% from km 2.6."
+   },
+   {
+    "name": "Climb k4",
+    "kind": "work",
+    "meters": 700,
+    "knob": 4,
+    "seconds": 88,
+    "grade": 2.7,
+    "at": 3150,
+    "note": "1 turn from off. +3% from km 3.1."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 2450,
+    "knob": 7,
+    "seconds": 306,
+    "grade": 5.7,
+    "at": 3850,
+    "note": "1 3/4 turns from off. +6% from km 3.9."
+   },
+   {
+    "name": "Climb k6",
+    "kind": "work",
+    "meters": 1800,
+    "knob": 6,
+    "seconds": 225,
+    "grade": 3.9,
+    "at": 6300,
+    "note": "1 1/2 turns from off. +4% from km 6.3."
+   },
+   {
+    "name": "Climb k7",
+    "kind": "work",
+    "meters": 5800,
+    "knob": 7,
+    "seconds": 725,
+    "grade": 5.7,
+    "at": 8100,
+    "note": "1 3/4 turns from off. +6% from km 8.1."
+   },
+   {
+    "name": "Climb k6",
+    "kind": "work",
+    "meters": 500,
+    "knob": 6,
+    "seconds": 62,
+    "grade": 5.1,
+    "at": 13900,
+    "note": "1 1/2 turns from off. +5% from km 13.9."
+   },
+   {
+    "name": "Cool down k2",
+    "kind": "cooldown",
+    "meters": 1500,
+    "knob": 2,
+    "seconds": 188,
+    "grade": 6.7,
+    "at": 14400,
+    "note": "1/2 turn from off. +7% from km 14.4."
+   }
+  ]
  }
 };

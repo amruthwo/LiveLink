@@ -1,0 +1,114 @@
+{
+ "id": "red_rock",
+ "name": "Red Rock Loop",
+ "code": 9,
+ "cadence": [
+  80,
+  90
+ ],
+ "trail": "red-rock",
+ "blurb": "Climb 8 km to the high point, then fly back down.",
+ "by": "distance",
+ "steps": [
+  {
+   "name": "Warm up k3",
+   "kind": "warmup",
+   "meters": 2000,
+   "knob": 3,
+   "seconds": 250,
+   "grade": 4.1,
+   "at": 0,
+   "note": "3/4 turn from off. +4% from km 0.0."
+  },
+  {
+   "name": "Climb k5",
+   "kind": "work",
+   "meters": 900,
+   "knob": 5,
+   "seconds": 112,
+   "grade": 4.0,
+   "at": 2000,
+   "note": "1 1/4 turns from off. +4% from km 2.0."
+  },
+  {
+   "name": "Climb k7",
+   "kind": "work",
+   "meters": 1350,
+   "knob": 7,
+   "seconds": 169,
+   "grade": 5.3,
+   "at": 2900,
+   "note": "1 3/4 turns from off. +5% from km 2.9."
+  },
+  {
+   "name": "Rolling k6",
+   "kind": "work",
+   "meters": 1100,
+   "knob": 6,
+   "seconds": 138,
+   "grade": 1.0,
+   "at": 4250,
+   "note": "1 1/2 turns from off. +1% from km 4.2."
+  },
+  {
+   "name": "Climb k8",
+   "kind": "work",
+   "meters": 1700,
+   "knob": 8,
+   "seconds": 212,
+   "grade": 7.3,
+   "at": 5350,
+   "note": "2 turns from off. +7% from km 5.3."
+  },
+  {
+   "name": "Rolling k4",
+   "kind": "work",
+   "meters": 700,
+   "knob": 4,
+   "seconds": 88,
+   "grade": 1.5,
+   "at": 7050,
+   "note": "1 turn from off. +1% from km 7.0."
+  },
+  {
+   "name": "Descent k1",
+   "kind": "rest",
+   "meters": 3000,
+   "knob": 1,
+   "seconds": 375,
+   "grade": -4.1,
+   "at": 7750,
+   "note": "1/4 turn from off. -4% from km 7.8."
+  },
+  {
+   "name": "Climb k3",
+   "kind": "work",
+   "meters": 700,
+   "knob": 3,
+   "seconds": 88,
+   "grade": 3.9,
+   "at": 10750,
+   "note": "3/4 turn from off. +4% from km 10.8."
+  },
+  {
+   "name": "Descent k1",
+   "kind": "rest",
+   "meters": 2950,
+   "knob": 1,
+   "seconds": 369,
+   "grade": -3.4,
+   "at": 11450,
+   "note": "1/4 turn from off. -3% from km 11.4."
+  },
+  {
+   "name": "Cool down k2",
+   "kind": "cooldown",
+   "meters": 1500,
+   "knob": 2,
+   "seconds": 188,
+   "grade": 0.6,
+   "at": 14400,
+   "note": "1/2 turn from off. +1% from km 14.4."
+  }
+ ]
+}

@@ -1,0 +1,114 @@
+{
+ "id": "big_sur",
+ "name": "Big Sur Rollers",
+ "code": 7,
+ "cadence": [
+  80,
+  90
+ ],
+ "trail": "big-sur",
+ "blurb": "Coastal rollers over Bixby Bridge, three short climbs.",
+ "by": "distance",
+ "steps": [
+  {
+   "name": "Warm up k3",
+   "kind": "warmup",
+   "meters": 1700,
+   "knob": 3,
+   "seconds": 212,
+   "grade": 1.7,
+   "at": 0,
+   "note": "3/4 turn from off. +2% from km 0.0."
+  },
+  {
+   "name": "Descent k1",
+   "kind": "rest",
+   "meters": 750,
+   "knob": 1,
+   "seconds": 94,
+   "grade": -3.2,
+   "at": 1700,
+   "note": "1/4 turn from off. -3% from km 1.7."
+  },
+  {
+   "name": "Climb k6",
+   "kind": "work",
+   "meters": 750,
+   "knob": 6,
+   "seconds": 94,
+   "grade": 4.2,
+   "at": 2450,
+   "note": "1 1/2 turns from off. +4% from km 2.5."
+  },
+  {
+   "name": "Descent k1",
+   "kind": "rest",
+   "meters": 1400,
+   "knob": 1,
+   "seconds": 175,
+   "grade": -2.2,
+   "at": 3200,
+   "note": "1/4 turn from off. -2% from km 3.2."
+  },
+  {
+   "name": "Climb k7",
+   "kind": "work",
+   "meters": 2800,
+   "knob": 7,
+   "seconds": 350,
+   "grade": 4.6,
+   "at": 4600,
+   "note": "1 3/4 turns from off. +5% from km 4.6."
+  },
+  {
+   "name": "Descent k1",
+   "kind": "rest",
+   "meters": 3700,
+   "knob": 1,
+   "seconds": 462,
+   "grade": -4.1,
+   "at": 7400,
+   "note": "1/4 turn from off. -4% from km 7.4."
+  },
+  {
+   "name": "Climb k3",
+   "kind": "work",
+   "meters": 1000,
+   "knob": 3,
+   "seconds": 125,
+   "grade": 3.1,
+   "at": 11100,
+   "note": "3/4 turn from off. +3% from km 11.1."
+  },
+  {
+   "name": "Climb k7",
+   "kind": "work",
+   "meters": 500,
+   "knob": 7,
+   "seconds": 62,
+   "grade": 5.1,
+   "at": 12100,
+   "note": "1 3/4 turns from off. +5% from km 12.1."
+  },
+  {
+   "name": "Rolling k1",
+   "kind": "rest",
+   "meters": 1800,
+   "knob": 1,
+   "seconds": 225,
+   "grade": -1.4,
+   "at": 12600,
+   "note": "1/4 turn from off. -1% from km 12.6."
+  },
+  {
+   "name": "Cool down k2",
+   "kind": "cooldown",
+   "meters": 1500,
+   "knob": 2,
+   "seconds": 188,
+   "grade": 0.1,
+   "at": 14400,
+   "note": "1/2 turn from off. +0% from km 14.4."
+  }
+ ]
+}

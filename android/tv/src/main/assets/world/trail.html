@@ -10,15 +10,23 @@
     font-family: "Google Sans", Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
   .hud { position: fixed; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
-  /* 5% safe area for TV overscan */
-  #ride { left: 5vw; bottom: 6vh; display: flex; align-items: flex-end; gap: 3vw; }
-  .big { font-size: 9vh; font-weight: 800; line-height: 0.9; letter-spacing: -0.03em; }
-  .unit { font-size: 2.4vh; font-weight: 600; opacity: 0.8; margin-left: 0.4vw; }
-  .small { font-size: 3.6vh; font-weight: 700; line-height: 1; }
-  .cap { font-size: 1.7vh; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; margin-top: 0.6vh; }
-  #grade.up { color: #ffb347; } #grade.down { color: #7fd6ff; }
-  #profile { right: 5vw; bottom: 6vh; width: 34vw; height: 13vh; border-radius: 1.2vh;
-    background: rgba(0,0,0,0.32); }
+  /* Zone colours from the phone app (dashboard/style.css). */
+  :root { --z1: #9aa0a8; --z2: #2f9bf5; --z3: #2fc96f; --z4: #ff9a1f; --z5: #ff4438; }
+  /* Stats bar along the bottom, inside a 5% overscan safe area. */
+  #bar { left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 2.6vw;
+    padding: 2.4vh 5vw 5vh; background: rgba(0,0,0,0.58); text-shadow: none;
+    border-top: 0.15vh solid rgba(255,255,255,0.08); }
+  .stat { flex: none; }
+  .big { font-size: 7.4vh; font-weight: 800; line-height: 0.9; letter-spacing: -0.03em; }
+  .unit { font-size: 2.2vh; font-weight: 600; opacity: 0.75; margin-left: 0.4vw; }
+  .small { font-size: 4.2vh; font-weight: 700; line-height: 1; }
+  .cap { font-size: 1.6vh; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; margin-top: 0.8vh; }
+  #grade.up { color: var(--z4); } #grade.down { color: var(--z2); }
+  #cad.off { color: var(--z4); } #cad.on { color: var(--z3); }
+  .zbar { display: flex; gap: 0.25vw; margin-top: 0.8vh; }
+  .zbar i { width: 1.6vw; height: 0.8vh; border-radius: 0.4vh; background: rgba(255,255,255,0.14); }
+  #profile { position: static; flex: 1; height: 10.5vh; min-width: 20vw; border-radius: 1.2vh;
+    background: rgba(255,255,255,0.06); }
   #perf { right: 5vw; top: 5vh; font: 600 1.75vh/1.45 ui-monospace, "Roboto Mono", monospace;
     background: rgba(0,0,0,0.55); padding: 1.2vh 1.4vw; border-radius: 1vh; min-width: 17vw; white-space: pre; }
   #style { left: 5vw; top: 5vh; }
@@ -45,28 +53,45 @@
   #linkDot { right: 5vw; top: 5vh; font-size: 1.8vh; font-weight: 600; background: rgba(0,0,0,0.45); padding: 0.8vh 1.2vw; border-radius: 3vh; }
   #linkDot::before { content: ""; display: inline-block; width: 1.1vh; height: 1.1vh; border-radius: 50%; margin-right: 0.6vw; background: #ffb347; }
   #linkDot.on::before { background: #5fd38a; }
+  #wk { left: 5vw; top: 15vh; background: rgba(0,0,0,0.58); border-radius: 1.6vh; padding: 1.6vh 1.6vw; min-width: 19vw; }
+  #wk .kbig { font-size: 6vh; }
+  #wk .ksub { font-size: 2.4vh; font-weight: 600; margin-top: 0.8vh; }
+  #wk .ksub b { color: #ffcf8a; }
   #effort { left: 5vw; top: 15vh; background: rgba(10,14,22,0.55); border-radius: 1.6vh; padding: 1.4vh 1.4vw; }
   #effort span { font-size: 6vh; font-weight: 800; line-height: 1; display: block; }
   #effort b { display: block; font-size: 2.2vh; margin-top: 0.6vh; color: #ffcf8a; }
   #effort small { display: block; font-size: 1.6vh; opacity: 0.7; margin-top: 0.5vh; }
   #knob:not(.hidden) ~ #effort { top: 47vh; }
+  #wk:not(.hidden) ~ #effort { top: 40vh; }
+  #knob, #effort { background: rgba(0,0,0,0.58); }
   .pick { display: inline-block; margin-top: 1.4vh; padding: 0.6vh 1.2vw; border-radius: 1vh; background: rgba(255,255,255,0.14); font-weight: 700; }
   .hidden { display: none !important; }
+  /* Looks: one static overlay above the 3D canvas, under the HUD. (A CSS filter
+     on the canvas cost the Chromecast ~4 fps; the overlay costs about 1.) */
+  #fx { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.look-cam #fx { display: block;
+    background: radial-gradient(ellipse 72% 68% at 50% 46%, transparent 50%, rgba(0,0,0,0.5) 100%); }
+  body.look-crt #fx { display: block;
+    background: radial-gradient(ellipse 80% 75% at 50% 50%, transparent 60%, rgba(0,0,0,0.55) 100%),
+      repeating-linear-gradient(to bottom, rgba(0,0,0,0.22) 0, rgba(0,0,0,0.22) 1px, transparent 1px, transparent 3px); }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="style" class="hud"><b id="styleName"></b><span>◀ ▶ skip 1 km · ▲ fps cap · OK stats</span></div>
+<div id="fx"></div>
+<div id="style" class="hud"><b id="styleName"></b><span>◀ ▶ skip 1 km · ▲ fps cap · OK look</span></div>
 <div id="perf" class="hud"></div>
-<div id="ride" class="hud">
-  <div><div><span id="speed" class="big">0</span><span class="unit" id="speedUnit">mph</span></div><div class="cap">Speed</div></div>
-  <div><div id="grade" class="small">0.0%</div><div class="cap">Grade</div></div>
-  <div><div id="dist" class="small">0.00</div><div class="cap" id="distUnit">Miles</div></div>
-  <div><div id="climb" class="small">0</div><div class="cap">Climb ft</div></div>
-  <div id="hrBox" class="hidden"><div id="hr" class="small">--</div><div class="cap">Heart rate</div></div>
-  <div id="cadBox" class="hidden"><div id="cad" class="small">--</div><div class="cap">Cadence</div></div>
+<div id="bar" class="hud">
+  <div id="hrBox" class="stat hidden"><div><span id="hr" class="big">--</span><span class="unit">bpm</span></div>
+    <div class="zbar" id="zbar"><i></i><i></i><i></i><i></i><i></i></div><div class="cap" id="hrCap">Heart rate</div></div>
+  <div class="stat"><div><span id="speed" class="big">0</span><span class="unit" id="speedUnit">mph</span></div><div class="cap">Speed</div></div>
+  <div id="cadBox" class="stat hidden"><div id="cad" class="small">--</div><div class="cap">Cadence</div></div>
+  <div class="stat"><div id="grade" class="small">0.0%</div><div class="cap">Grade</div></div>
+  <div class="stat"><div id="dist" class="small">0.00</div><div class="cap" id="distUnit">Miles</div></div>
+  <div id="timeBox" class="stat hidden"><div id="time" class="small">0:00</div><div class="cap">Time</div></div>
+  <div class="stat"><div id="climb" class="small">0</div><div class="cap">Climb ft</div></div>
+  <canvas id="profile"></canvas>
 </div>
-<canvas id="profile" class="hud"></canvas>
 <div id="bench" class="hud"></div>
 <div id="knob" class="hud hidden">
   <div class="kstep" id="kStep"></div>
@@ -75,6 +100,11 @@
   <div class="kcount"><span id="kCount">0:00</span> <span class="kdim" id="kNext"></span></div>
 </div>
 <div id="session" class="hud hidden"></div>
+<div id="wk" class="hud hidden">
+  <div class="kstep" id="wkStep">Watch workout</div>
+  <div class="kbig" id="wkTarget">Open</div>
+  <div class="ksub" id="wkSub"></div>
+</div>
 <div id="effort" class="hud hidden"><span id="effK">k2</span><b id="effG"></b><small id="effSrc"></small></div>
 <div id="linkDot" class="hud hidden"></div>
 <script type="module" src="trail-main.js"></script>

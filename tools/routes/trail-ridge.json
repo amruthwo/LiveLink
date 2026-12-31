@@ -1,0 +1,30 @@
+{
+  "id": "trail-ridge",
+  "name": "Trail Ridge Road, Rocky Mountains",
+  "overpass": "[out:json][timeout:60];way[\"highway\"][\"ref\"~\"US 34\"](40.36,-105.80,40.46,-105.605);out geom tags;",
+  "start": [
+    -105.6127,
+    40.3872
+  ],
+  "length_km": 16,
+  "corridor_m": 2200,
+  "near_res_m": 8,
+  "near_dem_zoom": 14,
+  "near_img_zoom": 15,
+  "near_img_res_m": 4,
+  "road_half_width_m": 4.5,
+  "road_blend_m": 14,
+  "far_half_km": 40,
+  "far_res_m": 100,
+  "far_dem_zoom": 10,
+  "far_img_zoom": 12,
+  "far_img_px": 2048,
+  "sun": {
+    "azimuth": 210,
+    "elevation": 42
+  },
+  "ways": [
+    456529757,
+    727646559
+  ]
+}

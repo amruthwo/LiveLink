@@ -1,0 +1,44 @@
+[
+ {
+  "code": 6,
+  "id": "knob_ladder",
+  "name": "Knob Ladder",
+  "trail": "moab-128",
+  "blurb": ""
+ },
+ {
+  "code": 7,
+  "id": "big_sur",
+  "name": "Big Sur Rollers",
+  "trail": "big-sur",
+  "blurb": "Coastal rollers over Bixby Bridge, three short climbs."
+ },
+ {
+  "code": 8,
+  "id": "tahoe_shore",
+  "name": "Tahoe Shoreline",
+  "trail": "tahoe-east",
+  "blurb": "Easy lakeside miles, then two climbs above Sand Harbor."
+ },
+ {
+  "code": 9,
+  "id": "red_rock",
+  "name": "Red Rock Loop",
+  "trail": "red-rock",
+  "blurb": "Climb 8 km to the high point, then fly back down."
+ },
+ {
+  "code": 10,
+  "id": "sun_road",
+  "name": "Going-to-the-Sun",
+  "trail": "sun-road",
+  "blurb": "Easy along McDonald Creek, then a steady 8 km climb."
+ },
+ {
+  "code": 11,
+  "id": "trail_ridge",
+  "name": "Trail Ridge Climb",
+  "trail": "trail-ridge",
+  "blurb": "The big one: 14 km of climbing toward the tundra."
+ }
+]

@@ -383,9 +383,21 @@ def water_surface(geom, gx, gz, raw, h, xz):
     deep = mask & ~band
     h[deep] = np.minimum(h[deep], level[deep] - 2.5)
     h[band] = hb
-    wide = binary_dilation(mask, iterations=2)
-    water = np.where(wide & (den > 1e-3), level, 0)
-    return water, h
+    wide = binary_dilation(mask, iterations=2) & (den > 1e-3)
+    water = np.where(wide, level, 0)
+    return water, wide, h
+
+
+def sea_surface(gx, gz, raw, h, xz):
+    """The ocean, from the DEM's bathymetry: ground below 0 m is sea at level 0.
+    The DEM crosses 0 smoothly, so the shoreline is already clean; the ground
+    near sea level is dropped a little so the water meets it crisply."""
+    from scipy.ndimage import binary_dilation
+    dist, _ = cKDTree(xz).query(np.stack([gx.ravel(), gz.ravel()], 1), distance_upper_bound=12)
+    sea = (raw < 0.0) & ~np.isfinite(dist).reshape(raw.shape)
+    wet = binary_dilation(sea, iterations=2)
+    h = np.where(raw < 1.5, h - 1.6 * smoothstep(1.5, -0.5, raw), h)
+    return wet, h
 
 
 def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg, shade_free=None):
@@ -414,7 +426,7 @@ def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg, sha
     roll = rng.random(len(x))
     p_tree = 0.35 * green ** 1.5 * (sl < 0.5)
     p_bush = (0.05 + 0.25 * green) * (sl < 0.4)
-    p_rock = (0.02 + 0.12 * smoothstep(0.35, 0.9, sl)) * (sl < 1.3)
+    p_rock = (0.02 + 0.12 * smoothstep(0.35, 0.8, sl)) * (sl < 0.85)   # none on cliffs: they jut out
     kind = np.full(len(x), -1)
     kind[roll < p_tree] = 1
     kind[(kind < 0) & (roll < p_tree + p_bush)] = 0
@@ -425,7 +437,7 @@ def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg, sha
     sl = sl[keep]
     m = len(x)
     scale = np.where(kind == 1, rng.uniform(2.6, 5.5, m),
-                     np.where(kind == 0, rng.uniform(0.45, 1.25, m), rng.uniform(0.35, 1.0, m) * (1 + 1.4 * np.clip(sl, 0, 1))))
+                     np.where(kind == 0, rng.uniform(0.45, 1.25, m), rng.uniform(0.35, 1.0, m) * (1 + 0.8 * np.clip(sl, 0, 1))))
     # Sit each one on the surface the TV draws, sunk by how far its footprint
     # spans downhill, so rocks on a slope don't hang over the low side.
     ground = Grid(grid.x0, grid.z0, grid.res, grid.h)
@@ -460,6 +472,9 @@ def main(config_path):
     print(f"Baking {cfg['name']} -> {out}")
 
     ways = overpass_ways(cfg['overpass'])
+    if cfg.get('ways'):
+        # Where a road forks (park loops, junctions), name the OSM ways to follow.
+        ways = [w for w in ways if w['id'] in set(cfg['ways'])]
     line = stitch(ways, tuple(cfg['start']))
     lon = np.array([p[0] for p in line]); lat = np.array([p[1] for p in line])
     lat0, lon0 = float(lat.mean()), float(lon.mean())
@@ -521,22 +536,27 @@ def main(config_path):
 
     # Water from OpenStreetMap: a flat surface, with the terrain shaped beneath it.
     water = np.zeros_like(near_h)
+    wet = np.zeros(near_h.shape, bool)
     wpoly = water_polygons(glon.min(), glat.min(), glon.max(), glat.max(), to_xz)
     if wpoly is not None:
-        water, near_h = water_surface(wpoly, gx, gz, raw, near_h, xz)
-    print(f'  water cells {(water > 0).sum()}')
+        water, wet, near_h = water_surface(wpoly, gx, gz, raw, near_h, xz)
+    if cfg.get('sea'):
+        sea_wet, near_h = sea_surface(gx, gz, raw, near_h, xz)
+        water = np.where(sea_wet & ~wet, 0.0, water)
+        wet |= sea_wet
+    print(f'  water cells {wet.sum()}')
 
     # Push the terrain grid below the verge so it never pokes through (after the
     # banks are shaped, which can raise ground near the road).
     near_h = push_grid_under_verge(near_h, gx, gz, xz, normals, road_e, verge)
 
     # Vegetation and boulders, placed from imagery colour and slope.
-    veg = placements(xz, normals, road_e, verge, Grid(x0, z0, nres, near_h), grid, imgs, water, cfg, lit_imgs)
+    veg = placements(xz, normals, road_e, verge, Grid(x0, z0, nres, near_h), grid, imgs, wet.astype(float), cfg, lit_imgs)
     print(f'  placements: bushes {(veg[:, 3] == 0).sum()}, trees {(veg[:, 3] == 1).sum()}, boulders {(veg[:, 3] == 2).sum()}')
 
     (out / 'verge.bin').write_bytes(np.clip(np.round(verge * 10), -32000, 32000).astype('<i2').tobytes())
     (out / 'verge_col.bin').write_bytes(verge_col.astype(np.uint8).tobytes())
-    (out / 'water.bin').write_bytes(np.where(water > 0, np.clip(np.round(water * 10) + 10000, 1, 65535), 0).astype('<u2').tobytes())
+    (out / 'water.bin').write_bytes(np.where(wet, np.clip(np.round(water * 10) + 10000, 1, 65535), 0).astype('<u2').tobytes())
     (out / 'veg.bin').write_bytes(veg.astype('<f4').tobytes())
 
     # Far square for the horizon.
@@ -548,12 +568,24 @@ def main(config_path):
     fdem = Mosaic(TERRARIUM, cfg['far_dem_zoom'], 'height')
     fdem.prefetch(flon.min(), flat_.min(), flon.max(), flat_.max())
     far_h = fdem.grid(flon, flat_)
+    if cfg.get('sea'):
+        far_h = np.maximum(far_h, 0.0)     # the sea's flat surface, not its floor
     fiw = cfg['far_img_px']
     fix, fiz = np.meshgrid(-half_far + (np.arange(fiw) + 0.5) * (2 * half_far / fiw), -half_far + (np.arange(fiw) + 0.5) * (2 * half_far / fiw))
     filon, filat = to_lonlat(fix, fiz)
     fimg = Mosaic(USGS_IMG, cfg['far_img_zoom'], 'img')
     fimg.prefetch(filon.min(), filat.min(), filon.max(), filat.max())
     far_rgb = deshadow(fimg.grid(filon, filat), 2 * half_far / fiw)
+    if cfg.get('sea'):
+        # Imagery stops a few km offshore (black); paint the open sea its own colour.
+        fh = far_h[np.ix_(np.linspace(0, far_h.shape[0] - 1, far_rgb.shape[0]).round().astype(int),
+                          np.linspace(0, far_h.shape[1] - 1, far_rgb.shape[1]).round().astype(int))]
+        lum = far_rgb.mean(-1)
+        sea = fh <= 0.5
+        nodata = sea & (lum < 12)
+        if (sea & ~nodata).any():
+            far_rgb[nodata] = np.median(far_rgb[sea & ~nodata], axis=0)
+            print(f'  filled {nodata.mean() * 100:.0f}% of far imagery as open sea')
     Image.fromarray(np.clip(far_rgb, 0, 255).astype(np.uint8)).save(out / 'far_img.jpg', quality=85)
     print(f'  far grid {fn}x{fn} at {fres} m, imagery {fiw} px')
 
