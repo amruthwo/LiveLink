@@ -5,7 +5,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LiveLink ride world</title>
-<script>if (/[?&]trail=/.test(location.search)) location.replace('trail.html' + location.search);</script>
+<script>
+  // The TV app opens index.html?trail=…&link=1. The ride world picked last time on
+  // the waiting screen (◀ ▶) wins over the default.
+  if (/[?&]trail=/.test(location.search)) {
+    const q = new URLSearchParams(location.search);
+    let saved = null;
+    try { saved = localStorage.getItem('world'); } catch { /* private mode */ }
+    if (q.get('link') === '1' && saved) q.set('trail', saved);
+    location.replace('trail.html?' + q.toString());
+  }
+</script>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff;
     font-family: "Google Sans", Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; }

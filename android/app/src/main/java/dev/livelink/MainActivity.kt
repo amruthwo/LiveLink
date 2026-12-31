@@ -28,7 +28,8 @@ private const val PICK_RESTORE = 2
 
 // Hosts the web dashboard, feeds it packets from the watch, and keeps workout
 // history. The dashboard stays web code so another data source could replace this
-// class later. Live data goes only to LiveLink TV on the home Wi-Fi (TvLink);
+// class later. Live data goes only to LiveLink TV on the home Wi-Fi (TvLink, run
+// by LiveService so it keeps going with the screen off);
 // nothing else leaves the phone unless a workout is exported by hand.
 class MainActivity : Activity() {
 
@@ -47,8 +48,7 @@ class MainActivity : Activity() {
     // before it leaves the app.
     private var canGoBack = false
     private var backCallback: Any? = null
-    private var tvLink: TvLink? = null
-    private var tvClients = 0
+    @Volatile private var tvClients = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,12 +57,15 @@ class MainActivity : Activity() {
         store = WorkoutStore(this)
         progress = ProgressStore(this)
         backup = Backup(this, store, progress)
-        tvLink = TvLink(this) { n ->
+        LiveService.onTvClients = { n ->
             runOnUiThread {
                 if (n > tvClients) toast("LiveLink TV connected")
                 tvClients = n
+                notifyDashboard("LL.onTvChanged();")
             }
-        }.also { it.start() }
+        }
+        askForNotifications()
+        LiveService.start(this)
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -103,8 +106,28 @@ class MainActivity : Activity() {
         connectIQ.initialize(this, true, sdkListener)
     }
 
+    override fun onStart() {
+        super.onStart()
+        LiveService.appVisible = true
+        LiveService.start(this)   // again, in case it stopped itself while idle
+    }
+
+    override fun onStop() {
+        LiveService.appVisible = false
+        super.onStop()
+    }
+
+    // The service's notification is the only sign the app keeps running with the
+    // screen off. Without the permission it still runs, just without the notice.
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
+    }
+
     override fun onDestroy() {
-        tvLink?.stop()
+        LiveService.onTvClients = null
+        if (isFinishing) LiveService.stop(this)
         if (sdkReady) {
             connectIQ.unregisterAllForEvents()
             connectIQ.shutdown(this)
@@ -170,7 +193,7 @@ class MainActivity : Activity() {
 
     private fun onPacket(packet: List<Int>) {
         store.record(packet)
-        tvLink?.send(packet)
+        LiveService.send(packet)
         if (dashboardReady) webView.evaluateJavascript("LL.onPacket([${packet.joinToString(",")}]);", null)
     }
 
@@ -213,6 +236,9 @@ class MainActivity : Activity() {
         fun speak(text: String) {
             runOnUiThread { say(text) }
         }
+
+        @JavascriptInterface
+        fun tvClients(): Int = tvClients
 
         @JavascriptInterface
         fun backupStatus(): String = backup.status()

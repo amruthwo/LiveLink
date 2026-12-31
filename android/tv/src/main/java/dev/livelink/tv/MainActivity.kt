@@ -68,7 +68,7 @@ class MainActivity : Activity() {
     private inner class AssetClient : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) {
             pageReady = true
-            if (url.contains("link=1")) startLink()
+            if (url.contains("link=1")) { startLink(); link?.replay() }
         }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
     companion object {
         private const val HOST = "appassets.androidplatform.net"
         private const val ORIGIN = "https://$HOST"
-        private const val DEFAULT_QUERY = "trail=moab-128&link=1&scale=1&fps=30"
+        private const val DEFAULT_QUERY = "trail=endless&link=1&scale=1&fps=30"
         private fun mimeOf(path: String) = when (path.substringAfterLast('.').lowercase()) {
             "html" -> "text/html"
             "js", "mjs" -> "text/javascript"

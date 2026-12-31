@@ -129,10 +129,17 @@ class PhoneLink(context: Context, private val deliver: (String) -> Unit) {
         }, 3000)
     }
 
+    @Volatile private var lastStatus: String? = null
+
     private fun status(state: String, name: String?) {
         val n = name?.replace("\\", "")?.replace("\"", "")
-        deliver("{\"t\":\"link\",\"state\":\"$state\"${if (n != null) ",\"name\":\"$n\"" else ""}}")
+        val line = "{\"t\":\"link\",\"state\":\"$state\"${if (n != null) ",\"name\":\"$n\"" else ""}}"
+        lastStatus = line
+        deliver(line)
     }
+
+    // A freshly loaded page (say, after switching ride worlds) hears the link state again.
+    fun replay() { lastStatus?.let(deliver) }
 
     companion object {
         private const val SERVICE_TYPE = "_livelink._tcp."

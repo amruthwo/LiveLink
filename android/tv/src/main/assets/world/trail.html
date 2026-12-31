@@ -45,6 +45,12 @@
   #linkDot { right: 5vw; top: 5vh; font-size: 1.8vh; font-weight: 600; background: rgba(0,0,0,0.45); padding: 0.8vh 1.2vw; border-radius: 3vh; }
   #linkDot::before { content: ""; display: inline-block; width: 1.1vh; height: 1.1vh; border-radius: 50%; margin-right: 0.6vw; background: #ffb347; }
   #linkDot.on::before { background: #5fd38a; }
+  #effort { left: 5vw; top: 15vh; background: rgba(10,14,22,0.55); border-radius: 1.6vh; padding: 1.4vh 1.4vw; }
+  #effort span { font-size: 6vh; font-weight: 800; line-height: 1; display: block; }
+  #effort b { display: block; font-size: 2.2vh; margin-top: 0.6vh; color: #ffcf8a; }
+  #effort small { display: block; font-size: 1.6vh; opacity: 0.7; margin-top: 0.5vh; }
+  #knob:not(.hidden) ~ #effort { top: 47vh; }
+  .pick { display: inline-block; margin-top: 1.4vh; padding: 0.6vh 1.2vw; border-radius: 1vh; background: rgba(255,255,255,0.14); font-weight: 700; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -69,6 +75,7 @@
   <div class="kcount"><span id="kCount">0:00</span> <span class="kdim" id="kNext"></span></div>
 </div>
 <div id="session" class="hud hidden"></div>
+<div id="effort" class="hud hidden"><span id="effK">k2</span><b id="effG"></b><small id="effSrc"></small></div>
 <div id="linkDot" class="hud hidden"></div>
 <script type="module" src="trail-main.js"></script>
 </body>

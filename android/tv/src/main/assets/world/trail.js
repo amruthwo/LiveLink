@@ -67,7 +67,7 @@ class TrailRoute {
   }
 }
 
-function detailTexture() {
+export function detailTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
@@ -87,30 +87,137 @@ function detailTexture() {
   return t;
 }
 
-function roadTexture() {
+// Road surface. The asphalt (grain at two scales, repair patches, darker
+// polished wheel paths, an oil stripe down each lane, sealed cracks) is baked
+// once into a 147 m texture, mirrored at random from one stretch to the next so
+// it doesn't visibly repeat. Line paint is drawn per pixel with screen-space
+// antialiasing, so it stays sharp up close and thins out with distance the way
+// paint does. The sun's sheen and the sky at grazing angles are worked out per
+// vertex and are stronger where the asphalt is darker (polished or sealed).
+// The Chromecast's GPU is small and the road fills a third of the screen, so
+// the per-pixel work is one texture read and the two line tests.
+const ROAD_W = 9.2, ROAD_LEN = 147.2, ROAD_PX = [256, 4096];
+function bakedAsphalt() {
+  const [W, H] = ROAD_PX, mpp = ROAD_W / W;
+  let seed = 51;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  // Periodic value noise (tiles along the road).
+  const lattice = (nx, ny) => { const g = Float32Array.from({ length: nx * ny }, rnd); return { g, nx, ny }; };
+  const sample = (L, x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+    const tx = fx * fx * (3 - 2 * fx), ty = fy * fy * (3 - 2 * fy);
+    const at = (a, b) => L.g[((b % L.ny) + L.ny) % L.ny * L.nx + ((a % L.nx) + L.nx) % L.nx];
+    const top = at(i, j) + (at(i + 1, j) - at(i, j)) * tx, bot = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * tx;
+    return top + (bot - top) * ty;
+  };
+  const coarse = lattice(8, 128), mid = lattice(32, 512);
   const c = document.createElement('canvas');
-  c.width = 128; c.height = 256;
+  c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#3d3b3a'; g.fillRect(0, 0, 128, 256);
-  const img = g.getImageData(0, 0, 128, 256);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 26;
-    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
+  const img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = (x + 0.5) * mpp - ROAD_W / 2, lane = Math.abs(Math.abs(u) - 2.25);
+      const g2 = sample(coarse, x / W * 8, y / H * 128), g3 = sample(mid, x / W * 32, y / H * 512);
+      const wq = (lane - 0.85) / 0.42, oq = lane / 0.32;
+      const wheel = Math.max(0, 1 - wq * wq), oil = Math.max(0, 1 - oq * oq) * (0.4 + 0.6 * g2);
+      const v = 61 * (0.8 + 0.4 * rnd()) * (0.88 + 0.24 * g3) * (0.84 + 0.32 * g2) * (1 - 0.14 * wheel) * (1 - 0.16 * oil);
+      const o = (y * W + x) * 4;
+      d[o] = v * 1.02; d[o + 1] = v; d[o + 2] = v * 0.97; d[o + 3] = 255;
+    }
   }
   g.putImageData(img, 0, 0);
-  g.fillStyle = '#d9d6cc'; g.fillRect(5, 0, 3, 256); g.fillRect(120, 0, 3, 256);
-  g.fillStyle = '#d8b13f'; g.fillRect(60, 0, 3, 256); g.fillRect(65, 0, 3, 256);
+  const ppm = W / ROAD_W;   // pixels per metre
+  // Repair patches: newer, darker, smoother rectangles within a lane.
+  for (let k = 0; k < 9; k++) {
+    const lane = rnd() < 0.5 ? -1 : 1, x0 = (ROAD_W / 2 + lane * (0.3 + rnd() * 1.4) - 1.0) * ppm;
+    const y0 = rnd() * (H - 260), w = (1.2 + rnd() * 1.6) * ppm, h = (1.5 + rnd() * 5) * ppm;
+    g.fillStyle = 'rgba(30,29,28,0.75)'; g.fillRect(x0, y0, w, h);
+  }
+  // Sealed cracks: wandering transverse lines and a joint beside the centre line.
+  g.strokeStyle = 'rgba(14,13,12,0.9)'; g.lineWidth = 1.3; g.lineCap = 'round';
+  for (let y = 0; y < H; y += 9 * ppm) {
+    if (rnd() < 0.45) continue;
+    const yc = y + rnd() * 7 * ppm;
+    g.beginPath();
+    for (let x = 0; x <= W; x += 6) g.lineTo(x, yc + (sample(mid, x / 9, yc / 40) - 0.5) * 40);
+    g.stroke();
+  }
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    for (let y = 0; y <= H; y += 8) {
+      const on = sample(coarse, side * 3.3, y / H * 128) > 0.5;
+      const x = (ROAD_W / 2 + side * (0.42 + (sample(mid, side * 7.1, y / 60) - 0.5) * 0.3)) * ppm;
+      if (on) g.lineTo(x, y); else { g.stroke(); g.beginPath(); }
+    }
+    g.stroke();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
   return t;
+}
+
+// curve (optional, for the endless world): { key, uniforms, glsl, place } where
+// place is GLSL that sets `transformed` from road.x (across) and road.y (along).
+export function roadMaterial(detail, sun, curve = null) {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const asphalt = bakedAsphalt();
+  m.customProgramCacheKey = () => (curve ? 'road-' + curve.key : 'road');
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.asphalt = { value: asphalt };
+    shader.uniforms.detailMap = { value: detail };
+    shader.uniforms.sunDir = { value: sun.clone() };
+    if (curve) Object.assign(shader.uniforms, curve.uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec2 road;
+        uniform vec3 sunDir;
+        varying vec2 vRoad;
+        varying vec2 vSheen;     // sun glint, sky reflection
+        ${curve ? curve.glsl : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${curve ? curve.place : ''}
+        vRoad = road;
+        vec3 V = normalize((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition);
+        float rs = max(dot(vec3(V.x, -V.y, V.z), sunDir), 0.0), r2 = rs * rs;
+        float gz = 1.0 - abs(V.y), gz2 = gz * gz;
+        vSheen = vec2(r2 * r2 * r2 * rs, gz2 * gz2 * gz);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vRoad;
+        varying vec2 vSheen;
+        uniform sampler2D asphalt;
+        uniform sampler2D detailMap;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float u = vRoad.x, au = abs(u);
+        float stretch = floor(vRoad.y / ${ROAD_LEN.toFixed(1)});
+        float flip = step(0.5, fract(stretch * 0.618 + 0.3)) * 2.0 - 1.0;
+        vec3 col = texture2D(asphalt, vec2(0.5 + flip * u / ${ROAD_W.toFixed(1)}, vRoad.y / ${ROAD_LEN.toFixed(1)})).rgb;
+        col *= 0.88 + 0.24 * texture2D(detailMap, vec2(u * 0.02, vRoad.y * 0.0071)).r;
+        float aaU = max(fwidth(u), 1e-4);
+        float white = clamp(0.5 - (abs(au - 4.32) - 0.075) / aaU, 0.0, 1.0);
+        float yellow = clamp(0.5 - (abs(au - 0.13) - 0.055) / aaU, 0.0, 1.0);
+        float gloss = clamp((0.05 - dot(col, vec3(0.33))) * 9.0, 0.03, 0.45) + 0.3 * (white + yellow);
+        col = mix(col, vec3(0.62, 0.61, 0.57), white * 0.9);
+        col = mix(col, vec3(0.62, 0.40, 0.06), yellow * 0.9);
+        col += vec3(1.0, 0.95, 0.86) * vSheen.x * gloss * 0.6;
+        col = mix(col, vec3(0.50, 0.62, 0.78), vSheen.y * (0.04 + gloss * 0.2));
+        diffuseColor.rgb = col;`);
+  };
+  return m;
 }
 
 // Terrain material: imagery x baked slope light, plus a grain texture near the
 // camera. far=true pushes the horizon terrain down wherever near tiles cover it.
 function terrainMaterial(map, detail, opts) {
   const m = new THREE.MeshBasicMaterial({ map, vertexColors: true });
+  // three.js caches programs by onBeforeCompile's source text, which is the same
+  // for the near and far terrain: without its own key, the far terrain could get
+  // the near program (no push-down) and swallow the road, or the other way round.
+  m.customProgramCacheKey = () => (opts.far ? 'terrain-far' : 'terrain-near');
   m.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: detail };
     shader.uniforms.nearBox = { value: opts.nearBox || new THREE.Vector4() };
@@ -146,8 +253,9 @@ function terrainMaterial(map, detail, opts) {
           float wa = abs(vN.x) + 0.001, wb = abs(vN.z) + 0.001;
           float n1 = (texture2D(detailMap, vec2(vWorldXZ.y * 0.05, vWorldY * 0.35)).r * wa +
                       texture2D(detailMap, vec2(vWorldXZ.x * 0.05, vWorldY * 0.35)).r * wb) / (wa + wb);
-          float bands = 0.5 + 0.5 * sin(vWorldY * 1.7 + n1 * 5.0);
-          float layer = 0.5 + 0.5 * sin(vWorldY * 0.21 + n1 * 1.5);
+          float fb = fwidth(vWorldY);
+          float bands = mix(0.5 + 0.5 * sin(vWorldY * 1.7 + n1 * 5.0), 0.5, smoothstep(0.3, 0.9, fb * 1.7));
+          float layer = mix(0.5 + 0.5 * sin(vWorldY * 0.21 + n1 * 1.5), 0.5, smoothstep(0.3, 0.9, fb * 0.21));
           // Keep the photo's hue but not its baked-in shadows: our sun lights the rock.
           vec3 photo = texture2D(map, vMapUv, 4.0).rgb;
           float lum = dot(photo, vec3(0.3, 0.55, 0.15));
@@ -189,18 +297,33 @@ class TiledTerrain {
     return 0;
   }
 
-  build(tx, tz, stride) {
+  // edges = neighbour strides [top, right, bottom, left]: along an edge shared
+  // with a coarser tile, heights follow the coarse tile's straight segments, so
+  // the two meet exactly and no crack opens (a crack on a tall cliff showed the
+  // skirt as a pale sliver).
+  build(tx, tz, stride, edges = [stride, stride, stride, stride]) {
     const g = this.grid, img = this.img, cells = this.tileCells;
     const ix0 = tx * cells, iz0 = tz * cells;
     const n = Math.floor(cells / stride) + 1;
+    const along = (a, b, t) => a + (b - a) * t;
+    const stitched = (ix, iz, c, r) => {
+      let ns = 0, horiz = true;
+      if (r === 0 && edges[0] > stride) ns = edges[0];
+      else if (r === n - 1 && edges[2] > stride) ns = edges[2];
+      else if (c === n - 1 && edges[1] > stride) { ns = edges[1]; horiz = false; }
+      else if (c === 0 && edges[3] > stride) { ns = edges[3]; horiz = false; }
+      if (!ns) return this.height(ix, iz);
+      const v = horiz ? ix : iz, a = Math.floor(v / ns) * ns, t = (v - a) / ns;
+      return horiz ? along(this.height(a, iz), this.height(a + ns, iz), t) : along(this.height(ix, a), this.height(ix, a + ns), t);
+    };
     const skirt = 4 * (n - 1);
     const count = n * n + skirt * 2;
     const pos = new Float32Array(count * 3), uv = new Float32Array(count * 2), col = new Float32Array(count * 3), nrm = new Float32Array(count * 3);
     const imgW = img.w * img.res, imgH = img.h * img.res;
     const sun = this.sun, flat = this.flatLight;
-    const put = (i, ix, iz, drop) => {
+    const put = (i, ix, iz, drop, c, r) => {
       const x = g.x0 + ix * g.res, z = g.z0 + iz * g.res;
-      const h = this.height(ix, iz);
+      const h = stitched(ix, iz, c, r);
       pos[i * 3] = x; pos[i * 3 + 1] = h - drop; pos[i * 3 + 2] = z;
       uv[i * 2] = (x - img.x0) / imgW; uv[i * 2 + 1] = 1 - (z - img.z0) / imgH;
       const sx = (this.height(ix + stride, iz) - this.height(ix - stride, iz)) / (2 * stride * g.res);
@@ -211,7 +334,7 @@ class TiledTerrain {
       col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = light;
       nrm[i * 3] = -sx * inv; nrm[i * 3 + 1] = inv; nrm[i * 3 + 2] = -sz * inv;
     };
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) put(r * n + c, ix0 + c * stride, iz0 + r * stride, 0);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) put(r * n + c, ix0 + c * stride, iz0 + r * stride, 0, c, r);
     // Skirts: a strip hanging below each edge hides cracks between detail levels.
     const edge = [];
     for (let c = 0; c < n - 1; c++) edge.push([c, 0]);
@@ -220,8 +343,8 @@ class TiledTerrain {
     for (let r = n - 1; r > 0; r--) edge.push([0, r]);
     const base = n * n;
     edge.forEach(([c, r], k) => {
-      put(base + k, ix0 + c * stride, iz0 + r * stride, 0);
-      put(base + skirt + k, ix0 + c * stride, iz0 + r * stride, 25 + 6 * stride);
+      put(base + k, ix0 + c * stride, iz0 + r * stride, 0, c, r);
+      put(base + skirt + k, ix0 + c * stride, iz0 + r * stride, 25 + 6 * stride, c, r);
     });
     const index = [];
     for (let r = 0; r < n - 1; r++) for (let c = 0; c < n - 1; c++) {
@@ -243,22 +366,30 @@ class TiledTerrain {
   }
 
   update(cx, cz, budget) {
-    for (let tz = 0; tz < this.tz; tz++) {
-      for (let tx = 0; tx < this.tx; tx++) {
+    const W = this.tx, H = this.tz, wants = new Int32Array(W * H);
+    for (let tz = 0; tz < H; tz++) for (let tx = 0; tx < W; tx++) wants[tz * W + tx] = this.lodFor(tx, tz, cx, cz);
+    const at = (tx, tz) => (tx < 0 || tz < 0 || tx >= W || tz >= H ? 0 : wants[tz * W + tx]);
+    // Nearest tiles first, so the ground under the rider is never the one waiting.
+    const order = [...wants.keys()].sort((a, b) => wants[a] - wants[b] || 0);
+    for (const idx of order) {
+      {
+        const tx = idx % W, tz = (idx / W) | 0;
         const key = tz * 1000 + tx;
-        const want = this.lodFor(tx, tz, cx, cz);
+        const want = wants[idx];
+        const edges = [at(tx, tz - 1), at(tx + 1, tz), at(tx, tz + 1), at(tx - 1, tz)].map((e) => Math.max(want, e || want));
+        const sig = edges.join(',');
         const have = this.tiles.get(key);
-        if (have && have.stride === want) continue;
+        if (have && have.stride === want && have.sig === sig) continue;
         if (!want) {
           if (have) { this.group.remove(have.mesh); have.mesh.geometry.dispose(); this.tiles.delete(key); }
           continue;
         }
         if (budget <= 0) continue;
         budget--;
-        const mesh = this.build(tx, tz, want);
+        const mesh = this.build(tx, tz, want, edges);
         if (have) { this.group.remove(have.mesh); have.mesh.geometry.dispose(); }
         this.group.add(mesh);
-        this.tiles.set(key, { stride: want, mesh });
+        this.tiles.set(key, { stride: want, sig, mesh });
       }
     }
     return budget;
@@ -267,7 +398,7 @@ class TiledTerrain {
   get triangles() { let t = 0; for (const v of this.tiles.values()) t += v.mesh.geometry.index.count / 3; return t; }
 }
 
-function skyDome(sun) {
+export function skyDome(sun) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { sunDir: { value: sun.clone() } },
     vertexShader: `varying vec3 vDir;
@@ -285,11 +416,12 @@ function skyDome(sun) {
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(55000, 32, 16), mat);
-  m.renderOrder = -1;
+  // Drawn last, so the depth test leaves it only the pixels the land didn't cover.
+  m.renderOrder = 1e6;
   return m;
 }
 
-function roadMesh(route) {
+function roadMesh(route, detail, sun) {
   const n = route.n, half = 4.6;
   const pos = new Float32Array(n * 2 * 3), uv = new Float32Array(n * 2 * 2);
   for (let i = 0; i < n; i++) {
@@ -297,22 +429,21 @@ function roadMesh(route) {
     for (let side = 0; side < 2; side++) {
       const u = side ? -half : half, k = i * 2 + side;
       pos[k * 3] = p.x + p.nx * u; pos[k * 3 + 1] = p.e + 0.02; pos[k * 3 + 2] = p.z + p.nz * u;
-      uv[k * 2] = side; uv[k * 2 + 1] = i * route.step / 14;
+      uv[k * 2] = u; uv[k * 2 + 1] = i * route.step;
     }
   }
   const index = [];
   for (let i = 0; i < n - 1; i++) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('road', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(index);
-  const mat = new THREE.MeshBasicMaterial({ map: roadTexture(), color: 0xe0dcd6, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = roadMaterial(detail, sun);
   geo.computeBoundingSphere();
   return new THREE.Mesh(geo, mat);
 }
 
-function gravelTexture() {
+export function gravelTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -484,7 +615,7 @@ function shade(geo, sun, tint = (y) => 1) {
   return geo;
 }
 
-function vegGeometries(sun) {
+export function vegGeometries(sun) {
   const bush = new THREE.IcosahedronGeometry(1, 0);
   bush.scale(1.25, 0.7, 1.25); bush.translate(0, 0.45, 0);
   shade(bush, sun, (y) => 0.7 + 0.5 * y);
@@ -530,15 +661,41 @@ function mergeGeos(list) {
   return geo;
 }
 
+// A soft dark disc, opaque-ish in the middle and clear at the rim, laid on the
+// ground under each plant and rock. Without it nothing shows where they touch
+// down, and on a steep slope they read as floating.
+export function shadowDisc() {
+  const N = 14, pos = [0, 0, 0], col = [0, 0, 0, 0.42], index = [];
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * Math.PI * 2;
+    pos.push(Math.cos(a), 0, Math.sin(a), Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55);
+    col.push(0, 0, 0, 0, 0, 0, 0, 0.3);
+  }
+  for (let k = 0; k < N; k++) {
+    const o = 1 + k * 2, p = 1 + ((k + 1) % N) * 2;    // o = rim, o+1 = inner ring
+    index.push(0, p + 1, o + 1, o + 1, p + 1, p, o + 1, p, o);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  geo.setIndex(index);
+  return geo;
+}
+
 // Vegetation and boulders, grouped by 200 m of route and built near the rider.
 class Placements {
-  constructor(data, sun, group) {
+  constructor(data, sun, group, fields = 9) {
     this.group = group;
+    this.F = fields;
+    this.sun = sun;
     this.geos = vegGeometries(sun);
     this.mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    this.disc = shadowDisc();
+    this.shadowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     this.chunks = new Map();
     this.byChunk = new Map();
-    for (let i = 0; i < data.length; i += 9) {
+    for (let i = 0; i < data.length; i += fields) {
       const k = Math.floor(data[i + 8] / 40);
       if (!this.byChunk.has(k)) this.byChunk.set(k, []);
       this.byChunk.get(k).push(i);
@@ -571,7 +728,39 @@ class Placements {
       meshes.push(mesh);
       this.group.add(mesh);
     }
+    if (this.F >= 12 && list.length) meshes.push(this.shadows(list));
     return meshes;
+  }
+
+  // Contact shadows: tilted to the ground, stretched and nudged away from the sun.
+  shadows(list) {
+    const d = this.data, F = this.F, sun = this.sun;
+    const mesh = new THREE.InstancedMesh(this.disc, this.shadowMat, list.length);
+    const away = new THREE.Vector2(-sun.x, -sun.z).normalize(), cot = Math.min(2.5, Math.hypot(sun.x, sun.z) / sun.y);
+    const yaw = Math.atan2(away.x, away.y);
+    const m = new THREE.Matrix4(), tilt = new THREE.Quaternion(), turn = new THREE.Quaternion(), q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+    list.forEach((i, j) => {
+      const kind = d[i + 3], s = d[i + 4];
+      const tall = kind === 1 ? s * 0.8 : kind === 0 ? s * 0.6 : s * 0.4;
+      const r = kind === 1 ? s * 0.38 : kind === 0 ? s * 1.35 : s * 1.15;
+      const sx = d[i + 10], sz = d[i + 11];
+      n.set(-sx, 1, -sz).normalize();
+      tilt.setFromUnitVectors(up, n);
+      turn.setFromAxisAngle(up, yaw);
+      q.multiplyQuaternions(tilt, turn);
+      const off = tall * cot * 0.45;
+      const ox = away.x * off, oz = away.y * off;
+      ps.set(d[i] + ox, d[i + 9] + sx * ox + sz * oz + 0.06, d[i + 1] + oz);
+      sc.set(r, 1, r + off * 0.9);
+      m.compose(ps, q, sc);
+      mesh.setMatrixAt(j, m);
+    });
+    mesh.computeBoundingSphere();
+    mesh.renderOrder = 1;
+    mesh.userData.shadow = true;
+    this.group.add(mesh);
+    return mesh;
   }
 
   update(sampleIndex, budget = 2) {
@@ -583,6 +772,9 @@ class Placements {
       this.chunks.delete(k);
     }
     for (const k of want) if (!this.chunks.has(k) && budget-- > 0) this.chunks.set(k, this.build(k));
+    // Contact shadows only within ~400 m: beyond that they're a pixel or two and
+    // the blending still costs the GPU.
+    for (const [k, meshes] of this.chunks) for (const m of meshes) if (m.userData.shadow) m.visible = k - k0 <= 2;
   }
 
   get count() { let n = 0; for (const ms of this.chunks.values()) for (const m of ms) n += m.count; return n; }
@@ -645,16 +837,27 @@ export async function loadTrail(id, scene, renderer) {
     [[4000, 1], [14000, 2], [60000, 4]], 80, sun, group);
 
   const route = new TrailRoute(meta);
-  group.add(roadMesh(route));
+  const road = roadMesh(route, detail, sun); road.userData.layer = 'road'; group.add(road);
   const vergeMeshes = buildVerge(route, meta.verge.offsets, vergeData, vergeCol, nearMat, sun, nearImg);
   for (const m of vergeMeshes) group.add(m);
-  group.add(buildPosts(route, meta.verge.offsets, vergeData, sun));
+  const posts = buildPosts(route, meta.verge.offsets, vergeData, sun); posts.userData.layer = 'posts'; group.add(posts);
   const waterMat = waterMaterial(detail, sun);
   waterMat.uniforms.noise.value = detail;
   for (const m of buildWater(waterData, nearGrid, waterMat)) group.add(m);
-  const plants = new Placements(vegData, sun, group);
+  const plants = new Placements(vegData, sun, group, meta.veg_fields || 9);
   const sky = skyDome(sun);
   scene.add(sky);
+  // Debugging aid: ?hide=far,near,road,water,plants,posts,sky
+  const hide = new Set((new URLSearchParams(location.search).get('hide') || '').split(','));
+  if (hide.has('far')) far.material.visible = false;
+  if (hide.has('near')) nearMat.visible = false;
+  if (hide.has('water')) waterMat.visible = false;
+  if (hide.has('plants')) plants.mat.visible = false;
+  if (hide.has('sky')) sky.visible = false;
+  for (const o of group.children) {
+    if (hide.has('road') && o.userData.layer === 'road') o.visible = false;
+    if (hide.has('posts') && o.userData.layer === 'posts') o.visible = false;
+  }
 
   let lastSample = 0;
   function sampleNear(x, z) {

@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 // Shares the live workout with LiveLink TV on the same Wi-Fi. The phone announces
 // a _livelink._tcp service; the TV finds it, connects, and receives every watch
 // packet as one line of JSON. Data only flows phone -> TV, nothing leaves the
-// home network, and the link runs only while the app is open.
+// home network. LiveService runs it, so it carries on with the screen off.
 class TvLink(private val context: Context, private val onClients: (Int) -> Unit) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val pool = Executors.newCachedThreadPool()

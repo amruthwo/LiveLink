@@ -1506,6 +1506,12 @@
     $('beepsToggle').checked = !!state.settings.beeps;
     $('voiceToggle').checked = !!state.settings.voice;
     renderBackup();
+    renderTv();
+  }
+
+  function renderTv() {
+    const n = native() && native().tvClients ? native().tvClients() : 0;
+    set('tvStatus', n ? (n > 1 ? `${n} TVs connected.` : 'Connected to LiveLink TV.') : 'No TV connected.');
   }
 
   function renderBackup() {
@@ -1645,6 +1651,7 @@
     onPacket: onLivePacket,
     onStatus(text) { set('idleStatus', text); },
     onBackupChanged() { if (screen === 'settings') renderBackup(); },
+    onTvChanged() { if (screen === 'settings') renderTv(); },
     back,
   };
 

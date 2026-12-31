@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Test page for the real-trail renderer: ?trail=moab-128[&s=metres][&scale=0.67][&fps=30][&bench=25]
+// Ride page: ?trail=moab-128|endless[&s=metres][&scale=0.67][&fps=30][&bench=25][&link=1][&knob=k]
 import * as THREE from './vendor/three/three.module.js';
 import { loadTrail, TRAIL_STYLE } from './trail.js';
 
@@ -35,24 +35,45 @@ const dbg = gl.getExtension('WEBGL_debug_renderer_info');
 const gpuName = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown GPU';
 
 const $ = (id) => document.getElementById(id);
-const trail = await loadTrail(trailId, scene, renderer);
+const endless = trailId === 'endless';
+const endlessMod = endless ? await import('./endless.js') : null;
+const trail = endless
+  ? await endlessMod.loadEndless(scene, renderer, { s: Number(params.get('s')) || 30, noPlants: params.get('plants') === '0' })
+  : await loadTrail(trailId, scene, renderer);
 const route = trail.route;
 $('styleName').textContent = trail.meta.name;
+// Endless: the road's grade follows the rider's effort (endless.js Effort).
+const effort = endless ? new endlessMod.Effort() : null;
+if (effort && params.get('knob')) effort.remote = Number(params.get('knob'));
+// The worlds the waiting screen can switch between with ◀ ▶.
+const WORLDS = [['endless', 'Endless road'], ['moab-128', 'Colorado River Road, Moab']];
 
 // Ride: rider power through simple road physics, so the grade matters. Until the
 // phone link exists the power is simulated (from the knob in a plan).
 const ride = { s: Number(params.get('s')) || 30, v: 7, climb: 0, lastE: 0, power: 190 };
 ride.lastE = route.elevation(ride.s);
+function steerEffort(dt) {
+  if (!effort) return;
+  const running = plan && session.state === 'running';
+  effort.setPlanKnob(running ? currentStep().knob : null);
+  const hr = linked ? watch.hr : null;
+  const cad = linked ? (session.state === 'running' ? watch.cad : null) : 85;
+  effort.update(dt, hr, cad);
+  trail.setTargetGrade(effort.grade());
+  trail.setRider(ride.s);
+}
 function simulate(dt) {
+  steerEffort(dt);
   if (linked) return followRide(dt);
   if (plan && session.state !== 'running') return;
   if (plan) ride.power = 115 + 13 * currentStep().knob;
+  if (effort) ride.power = 60 + 28 * Math.max(0, effort.k);
   const m = 90, g = 9.81, crr = 0.0045, cda = 0.36, rho = 1.03;
   const gr = route.grade(ride.s);
   const f = ride.power / Math.max(ride.v, 2) - m * g * (gr + crr) - 0.5 * rho * cda * ride.v * ride.v;
   ride.v = Math.min(18, Math.max(1.5, ride.v + (f / m) * dt));
   ride.s += ride.v * dt;
-  if (ride.s > route.length - 60) ride.s = 30;
+  if (!route.endless && ride.s > route.length - 60) ride.s = 30;
   const e = route.elevation(ride.s);
   if (e > ride.lastE) ride.climb += e - ride.lastE;
   ride.lastE = e;
@@ -61,24 +82,35 @@ const look = new THREE.Vector3();
 function placeCamera() {
   const p = route.at(ride.s), q = route.at(ride.s + 25);
   camera.position.set(p.x - p.nx * LANE, p.e + EYE, p.z - p.nz * LANE);
-  look.set(q.x - q.nx * LANE, q.e + EYE - 0.6, q.z - q.nz * LANE);
+  // Riders hold their heads nearer level than the road: pitch only partway with
+  // it, so a climb visibly rises ahead instead of looking flat.
+  look.set(q.x - q.nx * LANE, p.e + (q.e - p.e) * 0.5 + EYE - 0.6, q.z - q.nz * LANE);
   camera.lookAt(look);
 }
 
 // HUD
 const profile = $('profile'), pctx = profile.getContext('2d');
 let profMin = Infinity, profMax = -Infinity;
-for (let i = 0; i < route.n; i++) { profMin = Math.min(profMin, route.e[i]); profMax = Math.max(profMax, route.e[i]); }
-if (profMax - profMin < 60) { const c = (profMax + profMin) / 2; profMin = c - 30; profMax = c + 30; }
+if (!route.endless) {
+  for (let i = 0; i < route.n; i++) { profMin = Math.min(profMin, route.e[i]); profMax = Math.max(profMax, route.e[i]); }
+  if (profMax - profMin < 60) { const c = (profMax + profMin) / 2; profMin = c - 30; profMax = c + 30; }
+}
 function drawProfile() {
   const w = profile.width = profile.clientWidth, h = profile.height = profile.clientHeight;
   pctx.clearRect(0, 0, w, h);
+  // Endless: the last 2 km and the 1 km planned ahead, which reshapes with effort.
+  const from = route.endless ? Math.max(0, ride.s - 2000) : 0, span = route.endless ? 3000 : route.length;
+  if (route.endless) {
+    profMin = Infinity; profMax = -Infinity;
+    for (let i = 0; i <= 60; i++) { const e = route.elevation(from + i / 60 * span); profMin = Math.min(profMin, e); profMax = Math.max(profMax, e); }
+    if (profMax - profMin < 40) { const c = (profMax + profMin) / 2; profMin = c - 20; profMax = c + 20; }
+  }
   const y = (e) => h - 8 - (e - profMin) / (profMax - profMin) * (h - 20);
   pctx.beginPath(); pctx.moveTo(0, h);
-  for (let i = 0; i <= w; i++) pctx.lineTo(i, y(route.elevation(i / w * route.length)));
+  for (let i = 0; i <= w; i++) pctx.lineTo(i, y(route.elevation(from + i / w * span)));
   pctx.lineTo(w, h); pctx.closePath();
   pctx.fillStyle = 'rgba(255,170,60,0.45)'; pctx.fill();
-  const x = ride.s / route.length * w;
+  const x = (ride.s - from) / span * w;
   pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(x, y(route.elevation(ride.s)), 6, 0, 7); pctx.fill();
 }
 let flashTimer = 0;
@@ -99,6 +131,14 @@ function drawRideHud() {
   $('grade').className = 'small ' + (gr > 1 ? 'up' : gr < -1 ? 'down' : '');
   $('dist').textContent = (ride.s / 1609.34).toFixed(2);
   $('climb').textContent = Math.round(ride.climb * 3.28084);
+  if (effort) {
+    $('effort').classList.remove('hidden');
+    const k = effort.knob;
+    $('effK').textContent = k != null ? `k${k}` : `\u2248k${Math.max(0, Math.round(effort.k))}`;
+    $('effSrc').textContent = `from ${effort.source} \u00b7 \u25b2\u25bc when you turn the knob`;
+    const tg = effort.grade() * 100;
+    $('effG').textContent = `road heading to ${tg >= 0 ? '+' : ''}${tg.toFixed(1)}%`;
+  }
 }
 
 // Perf + bench
@@ -215,7 +255,8 @@ window.LLTV = {
     watch.last = performance.now();
     if (msg.t === 'link') { watch.link = msg.state; if (msg.name) watch.name = msg.name; }
     else if (msg.t === 'hello') { watch.link = 'connected'; watch.name = msg.name || watch.name; }
-    else if (msg.t === 'pkt' && Array.isArray(msg.p)) onPacket(msg.p);
+    else if (msg.t === 'pkt' && Array.isArray(msg.p)) { watch.link = 'connected'; onPacket(msg.p); }
+    else if (msg.t === 'ping') watch.link = 'connected';
     drawLink();
   },
 };
@@ -231,7 +272,7 @@ function drawLink() {
 // watch's distance so the two never drift apart.
 function followRide(dt) {
   if (session.state === 'running') session.t += dt;
-  const target = 30 + (watch.dist % (route.length - 120));
+  const target = route.endless ? 30 + watch.dist : 30 + (watch.dist % (route.length - 120));
   ride.v += (watch.speed - ride.v) * Math.min(1, dt * 2);
   if (session.state !== 'running') { ride.v = 0; return; }
   ride.s += ride.v * dt;
@@ -243,15 +284,18 @@ function followRide(dt) {
 }
 if (linked) {
   showStats = params.get('stats') === '1';
-  document.querySelector('#style span').textContent = 'Follows your watch \u00b7 \u25bc sound \u00b7 \u25b2 stats';
+  document.querySelector('#style span').textContent = endless
+    ? 'Follows your watch \u00b7 \u25b2\u25bc knob \u00b7 \u25c0 sound \u00b7 \u25b6 stats'
+    : 'Follows your watch \u00b7 \u25bc sound \u00b7 \u25b2 stats';
   drawLink();
 }
 function drawSession() {
   const box = $('session');
   if (linked) {
     if (session.state === 'waiting') {
+      const pick = `<br><span class="pick">\u25c0 ${trail.meta.name} \u25b6</span>`;
       box.innerHTML = watch.link === 'connected'
-        ? `Ready when you are<small>Start your ride on the watch. The TV follows along.${plan ? `<br>Knob: fully off, then ${plan.steps[0].knob} quarter turns.` : ''}</small>`
+        ? `Ready when you are<small>Start your ride on the watch. The TV follows along.${plan ? `<br>Knob: fully off, then ${plan.steps[0].knob} quarter turns.` : endless ? '<br>Knob: fully off, then 2 quarter turns. Press \u25b2\u25bc as you turn it.' : ''}${pick}</small>`
         : 'Looking for your phone\u2026<small>Open LiveLink on the phone, on the same Wi-Fi.</small>';
     } else if (session.state === 'paused') box.innerHTML = 'Paused<small>Resume on the watch</small>';
     else if (session.state === 'done') box.innerHTML = `Ride complete<small>${mmss(watch.timer)} \u00b7 ${(watch.dist / 1609.34).toFixed(2)} mi \u00b7 saved on your phone</small>`;
@@ -287,7 +331,28 @@ function drawSession() {
   }
 }
 
+function switchWorld(d) {
+  const i = Math.max(0, WORLDS.findIndex(([id]) => id === trailId));
+  const next = WORLDS[(i + d + WORLDS.length) % WORLDS.length][0];
+  try { localStorage.setItem('world', next); } catch { /* private mode */ }
+  params.set('trail', next);
+  location.replace('trail.html?' + params.toString());
+}
 addEventListener('keydown', (e) => {
+  if (linked && session.state === 'waiting' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    switchWorld(e.key === 'ArrowRight' ? 1 : -1);
+    return;
+  }
+  if (effort && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    effort.nudge(e.key === 'ArrowUp' ? 1 : -1);
+    flash(`Knob k${effort.knob}`);
+    return;
+  }
+  if (linked && endless) {
+    if (e.key === 'ArrowLeft') { sound = !sound; chime([660]); flash(sound ? 'Sound on' : 'Sound off'); }
+    else if (e.key === 'ArrowRight') showStats = !showStats;
+    return;
+  }
   if (linked) {
     if (e.key === 'ArrowDown') { sound = !sound; chime([660]); flash(sound ? 'Sound on' : 'Sound off'); }
     else if (e.key === 'ArrowUp') showStats = !showStats;
@@ -303,7 +368,7 @@ addEventListener('keydown', (e) => {
     drawSession();
     return;
   }
-  if (e.key === 'ArrowRight') { ride.s = Math.min(route.length - 100, ride.s + 1000); trail.update(camera, 0, true); }
+  if (e.key === 'ArrowRight') { ride.s = Math.min(route.length - 100, ride.s + 1000); trail.setRider?.(ride.s); trail.update(camera, 0, true); }
   else if (e.key === 'ArrowLeft') { ride.s = Math.max(30, ride.s - 1000); trail.update(camera, 0, true); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') fpsCap = fpsCap === 60 ? 30 : 60;
   else if (e.key === 'Enter') showStats = !showStats;
@@ -311,6 +376,9 @@ addEventListener('keydown', (e) => {
 
 placeCamera();
 trail.update(camera, 0, true);
+// Debugging aid: warm=N runs N seconds of the ride before the first frame.
+for (let t = 0; t < (Number(params.get('warm')) || 0); t += 0.25) { simulate(0.25); placeCamera(); trail.update(camera, 0.25); }
+if (params.get('warm')) trail.update(camera, 0, true);
 drawSession();
 let last = performance.now(), skip = 0, perfT = 0, hudT = 0, frames = 0;
 function frame(now) {

@@ -9,6 +9,11 @@ The pack holds everything the TV needs to draw the route, so the device only ren
   near_img.jpg      aerial imagery for the corridor
   far_height.bin    uint16 heights for an ~80 km square, for the horizon
   far_img.jpg       imagery for the far square
+  verge.bin         int16 verge heights beside the road (decimetres, samples x 2 x 11)
+  verge_col.bin     shoulder colours, uint8 (samples x 2 x 3)
+  water.bin         uint16 water level per near cell (decimetres + 10000), 0 = dry
+  veg.bin           float32 records of 12: x, z, y, kind, scale, r, g, b, route index,
+                    ground y, ground slope x, ground slope z
 
 Coordinates are metres in a local plane centred on the route: x east, z south
 (three.js convention, north is -z), y up.
@@ -126,6 +131,29 @@ class Mosaic:
         return x, y
 
 
+# --- Imagery ---------------------------------------------------------------------
+
+def deshadow(rgb, px_m):
+    """Lift the shadows baked into aerial photos. Cliff shadows come out deep navy,
+    and the TV lights the terrain itself, so shaded ground takes the colour of
+    the sunlit ground around it while keeping its own fine texture. Dark
+    vegetation (greener than it is blue) is left alone."""
+    from scipy.ndimage import gaussian_filter
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    lum = rgb.mean(-1)
+    w = smoothstep(78, 32, lum) * np.clip((b - 0.5 * (r + g) + 14) / 20, 0, 1)
+    lit = 1 - w
+    sig = max(2.0, 90 / px_m)                     # look ~90 m around for sunlit colour
+    den = gaussian_filter(lit, sig)
+    ref = np.stack([gaussian_filter(rgb[..., c] * lit, sig) for c in range(3)], -1) / np.maximum(den, 1e-3)[..., None]
+    fallback = (rgb * lit[..., None]).reshape(-1, 3).sum(0) / max(lit.sum(), 1)
+    ref = np.where((den > 0.05)[..., None], ref, fallback)
+    detail = np.clip(lum / np.maximum(gaussian_filter(lum, max(1.0, 6 / px_m)), 1), 0.65, 1.35)
+    new = ref * detail[..., None] * 0.9
+    k = (0.9 * w)[..., None]
+    return rgb * (1 - k) + new * k
+
+
 # --- Route -----------------------------------------------------------------------
 
 def overpass_ways(query):
@@ -199,6 +227,18 @@ class Grid:
 
     def __call__(self, x, z):
         return map_coordinates(self.h, [(z - self.z0) / self.res, (x - self.x0) / self.res], order=1, mode='nearest')
+
+    def tri(self, x, z):
+        """Heights on the triangles trail.js draws (diagonal from (c+1, r) to (c, r+1)),
+        so things placed on the ground sit on the mesh, not on a bilinear surface."""
+        fx = np.clip((x - self.x0) / self.res, 0, self.h.shape[1] - 1.001)
+        fz = np.clip((z - self.z0) / self.res, 0, self.h.shape[0] - 1.001)
+        c, r = fx.astype(int), fz.astype(int)
+        tx, tz = fx - c, fz - r
+        ha, hb, hd, he = self.h[r, c], self.h[r, c + 1], self.h[r + 1, c], self.h[r + 1, c + 1]
+        first = tx + tz <= 1
+        return np.where(first, ha + (hb - ha) * tx + (hd - ha) * tz,
+                        he + (hd - he) * (1 - tx) + (hb - he) * (1 - tz))
 
     def slope(self):
         gz, gx = np.gradient(self.h, self.res)
@@ -305,23 +345,50 @@ def water_polygons(lon0, lat0, lon1, lat1, to_xz):
 
 
 def water_surface(geom, gx, gz, raw, h, xz):
+    """Flat water from the OSM polygons, with shores that follow the polygon edge.
+
+    Lowering the terrain cell by cell left 8 m stair steps along the banks. Here
+    the ground near the shore is set from its signed distance to the real
+    shoreline: below the water just inside, a gentle bank just outside, then
+    back to the DEM. The terrain triangles then cross the water level right on
+    the shoreline, and the water mesh's square edges always stay under ground.
+    """
     import shapely
-    from scipy.ndimage import binary_dilation, gaussian_filter
+    from scipy.ndimage import binary_dilation, binary_erosion, gaussian_filter
     shapely.prepare(geom)
-    mask = shapely.contains_xy(geom, gx, gz)
+    inside = shapely.contains_xy(geom, gx, gz)
     # Never flood the road.
     dist, _ = cKDTree(xz).query(np.stack([gx.ravel(), gz.ravel()], 1), distance_upper_bound=12)
-    mask &= ~np.isfinite(dist).reshape(mask.shape)
+    mask = inside & ~np.isfinite(dist).reshape(inside.shape)
     m = mask.astype(float)
     den = gaussian_filter(m, 3)
     level = gaussian_filter(raw * m, 3) / np.maximum(den, 1e-6) - 0.4
+    BAND = 4
+    band = binary_dilation(mask, iterations=BAND) & ~binary_erosion(mask, iterations=BAND) & (den > 1e-3)
+    pts = shapely.points(gx[band], gz[band])
+    edge = geom.boundary
+    shapely.prepare(edge)
+    d = shapely.distance(edge, pts)
+    sd = np.where(inside[band], -d, d)
+    hb, lv = h[band], level[band]
+    under = np.minimum(hb, lv - np.minimum(2.5, 0.35 * -sd))      # just inside the shore
+    bank = lv + 0.3 * sd                                          # just outside it
+    w = smoothstep(4, BAND * 8 - 2, sd)
+    # Keep low banks a hair above the water so the water's square cell edges
+    # (two cells past the shore) never show; fade the floor out by the band edge.
+    floor = lv + np.minimum(0.15, 0.3 * sd) - 200 * smoothstep(18, 30, sd)
+    over = np.maximum(bank * (1 - w) + hb * w, floor)
+    hb = np.where(sd < 0, np.where(mask[band], under, hb), over)
+    h = h.copy()
+    deep = mask & ~band
+    h[deep] = np.minimum(h[deep], level[deep] - 2.5)
+    h[band] = hb
     wide = binary_dilation(mask, iterations=2)
     water = np.where(wide & (den > 1e-3), level, 0)
-    h = np.where(mask, np.minimum(h, level - 2.5), h)
     return water, h
 
 
-def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg):
+def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg, shade_free=None):
     rng = np.random.default_rng(128)
     n = len(xz)
     reach = cfg.get('veg_reach_m', 260)
@@ -340,6 +407,7 @@ def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg):
     sl = Grid(grid.x0, grid.z0, grid.res, slope_map)(x, z)
     wet = Grid(grid.x0, grid.z0, grid.res, water)(x, z) > 0
     rgb = imgs(x, z)
+    deshaded = shade_free(x, z) if shade_free is not None else None
     r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
     lum = rgb.mean(1)
     green = np.clip((g - r + 8) / 25, 0, 1) * np.clip((150 - lum) / 60, 0, 1)
@@ -352,13 +420,35 @@ def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg):
     kind[(kind < 0) & (roll < p_tree + p_bush)] = 0
     kind[(kind < 0) & (roll < p_tree + p_bush + p_rock)] = 2
     keep &= (kind >= 0) & ~wet
+    keep_idx = keep
     x, z, kind, rgb, ni, nside, dist = x[keep], z[keep], kind[keep], rgb[keep], ni[keep], nside[keep], dist[keep]
     sl = sl[keep]
-    y = np.where(dist < VERGE_OUT, road_e[ni] + verge_at(verge, ni, nside, dist), grid(x, z)) - 0.25
     m = len(x)
     scale = np.where(kind == 1, rng.uniform(2.6, 5.5, m),
                      np.where(kind == 0, rng.uniform(0.45, 1.25, m), rng.uniform(0.35, 1.0, m) * (1 + 1.4 * np.clip(sl, 0, 1))))
-    return np.stack([x, z, y, kind, scale, rgb[:, 0] / 255, rgb[:, 1] / 255, rgb[:, 2] / 255, ni], 1)
+    # Sit each one on the surface the TV draws, sunk by how far its footprint
+    # spans downhill, so rocks on a slope don't hang over the low side.
+    ground = Grid(grid.x0, grid.z0, grid.res, grid.h)
+    here = Grid(grid.x0, grid.z0, grid.res, ground.slope())(x, z)
+    foot = np.where(kind == 2, 1.1 * scale, np.where(kind == 0, 1.2 * scale, 0.1 * scale))
+    y = np.where(dist < VERGE_OUT, road_e[ni] + verge_at(verge, ni, nside, dist), ground.tri(x, z))
+    y = y - 0.15 - np.minimum(np.clip(here, 0, 1.5) * foot * 0.75, 3.0)
+    # Colour: plants keep their photo colour, lifted out of shadow and with the
+    # blue sky cast taken out; rocks take the de-shadowed ground colour.
+    col = rgb.astype(float)
+    lum = np.maximum(col.mean(1), 1)
+    col = col * np.clip(80 / lum, 1, 2.2)[:, None]
+    col[:, 2] = np.minimum(col[:, 2], col[:, 1] * 0.92)
+    plant = np.array([92, 104, 62], float)
+    col = np.where((kind == 2)[:, None], deshaded[keep_idx] if deshaded is not None else col, col * 0.7 + plant * 0.3)
+    col = np.clip(col, 0, 255)
+    # Ground under each one (unsunk) and its slope, for the TV's contact shadows.
+    gy = y + 0.15 + np.minimum(np.clip(here, 0, 1.5) * foot * 0.75, 3.0)
+    gzs, gxs = np.gradient(grid.h, grid.res)
+    sx = Grid(grid.x0, grid.z0, grid.res, gxs)(x, z)
+    sz = Grid(grid.x0, grid.z0, grid.res, gzs)(x, z)
+    sx = np.where(dist < VERGE_OUT, 0, sx); sz = np.where(dist < VERGE_OUT, 0, sz)
+    return np.stack([x, z, y, kind, scale, col[:, 0] / 255, col[:, 1] / 255, col[:, 2] / 255, ni, gy, sx, sz], 1)
 
 
 # --- Bake ------------------------------------------------------------------------
@@ -416,29 +506,32 @@ def main(config_path):
     img = Mosaic(USGS_IMG, cfg['near_img_zoom'], 'img')
     img.prefetch(ilon.min(), ilat.min(), ilon.max(), ilat.max())
     near_rgb = img.grid(ilon, ilat)
-    Image.fromarray(np.clip(near_rgb, 0, 255).astype(np.uint8)).save(out / 'near_img.jpg', quality=88)
+    near_lit = deshadow(near_rgb, ires)
+    Image.fromarray(np.clip(near_lit, 0, 255).astype(np.uint8)).save(out / 'near_img.jpg', quality=88)
     print(f'  near imagery {iw}x{ih} at {ires:.2f} m')
 
     grid = Grid(x0, z0, nres, raw)
     imgs = ImageSampler(x0, z0, ires, near_rgb)
+    lit_imgs = ImageSampler(x0, z0, ires, near_lit)
 
     # Verge: the ground beside the road, sampled finely across (VERGE_U) so it can
     # never cut into the road the way 8 m terrain triangles can.
     verge = verge_profiles(xz, normals, road_e, grid)
-    verge_col = shoulder_colours(xz, normals, imgs)
+    verge_col = shoulder_colours(xz, normals, lit_imgs)
 
-    # Push the terrain grid below the verge so it never pokes through.
-    near_h = push_grid_under_verge(near_h, gx, gz, xz, normals, road_e, verge)
-
-    # Water from OpenStreetMap: a flat surface, with the terrain lowered beneath it.
+    # Water from OpenStreetMap: a flat surface, with the terrain shaped beneath it.
     water = np.zeros_like(near_h)
     wpoly = water_polygons(glon.min(), glat.min(), glon.max(), glat.max(), to_xz)
     if wpoly is not None:
         water, near_h = water_surface(wpoly, gx, gz, raw, near_h, xz)
     print(f'  water cells {(water > 0).sum()}')
 
+    # Push the terrain grid below the verge so it never pokes through (after the
+    # banks are shaped, which can raise ground near the road).
+    near_h = push_grid_under_verge(near_h, gx, gz, xz, normals, road_e, verge)
+
     # Vegetation and boulders, placed from imagery colour and slope.
-    veg = placements(xz, normals, road_e, verge, Grid(x0, z0, nres, near_h), grid, imgs, water, cfg)
+    veg = placements(xz, normals, road_e, verge, Grid(x0, z0, nres, near_h), grid, imgs, water, cfg, lit_imgs)
     print(f'  placements: bushes {(veg[:, 3] == 0).sum()}, trees {(veg[:, 3] == 1).sum()}, boulders {(veg[:, 3] == 2).sum()}')
 
     (out / 'verge.bin').write_bytes(np.clip(np.round(verge * 10), -32000, 32000).astype('<i2').tobytes())
@@ -460,7 +553,7 @@ def main(config_path):
     filon, filat = to_lonlat(fix, fiz)
     fimg = Mosaic(USGS_IMG, cfg['far_img_zoom'], 'img')
     fimg.prefetch(filon.min(), filat.min(), filon.max(), filat.max())
-    far_rgb = fimg.grid(filon, filat)
+    far_rgb = deshadow(fimg.grid(filon, filat), 2 * half_far / fiw)
     Image.fromarray(np.clip(far_rgb, 0, 255).astype(np.uint8)).save(out / 'far_img.jpg', quality=85)
     print(f'  far grid {fn}x{fn} at {fres} m, imagery {fiw} px')
 
@@ -482,6 +575,7 @@ def main(config_path):
                  'img': {'w': iw, 'h': ih, 'res': ires}},
         'verge': {'offsets': VERGE_U.tolist()},
         'veg': int(len(veg)),
+        'veg_fields': int(veg.shape[1]),
         'far': {'x0': -half_far, 'z0': -half_far, 'res': fres, 'n': fn},
         'sun': cfg.get('sun', {'azimuth': 135, 'elevation': 40}),
         'attribution': [
