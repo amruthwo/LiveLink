@@ -1,0 +1,35 @@
+# Build output
+build/
+.gradle/
+android/app/build/
+watch/bin/
+*.apk
+*.aab
+*.prg
+*.iq
+
+# Machine-local config
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Signing keys: never commit (backups live in ~/Documents/signing-keys)
+keystore.properties
+keystore/
+*.jks
+*.keystore
+developer_key*
+*.der
+*.pem
+
+# Personal data: the rider's own activities, recordings, profile and notes
+Fit Files - Examples/
+*.fit
+!watch_workouts/*.fit
+android/app/src/main/assets/dashboard/fixtures.js
+android/app/src/main/assets/dashboard/local-checks.js
+calisthenics.txt
+calisthenic_graphic_idea.png
+LiveLink icon.jpg
+PLAN.md

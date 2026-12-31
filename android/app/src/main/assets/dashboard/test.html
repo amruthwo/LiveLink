@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Science checks</title>
+<pre id="out"></pre>
+<script src="science.js"></script>
+<script src="fixtures.js"></script>
+<script src="local-checks.js"></script>
+<script>
+  const lines = [];
+  const check = (name, actual, low, high) => {
+    const ok = actual >= low && actual <= high;
+    lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}: ${typeof actual === 'number' ? actual.toFixed(2) : actual} (want ${low} to ${high})`);
+  };
+
+  function replay(name, sport, profile = {}) {
+    const session = new Science.Session(sport, profile);
+    for (const p of FIXTURES[name]) {
+      const missing = (v) => (v == null || v < 0 ? null : v);
+      session.push({
+        t: p[2] / 1000, running: true, hr: missing(p[4]) || null, cadence: missing(p[5]),
+        speed: p[6] >= 0 ? p[6] / 100 : null, distance: missing(p[7]), kcal: missing(p[8]),
+        strokeRate: p[15] >= 0 ? p[15] / 2 : null, strokes: missing(p[16]),
+        rowerDistance: missing(p[17]), rowerPower: missing(p[19]), energyRate: null,
+      });
+    }
+    return session;
+  }
+
+  // Accuracy checks against real recorded sessions live in local-checks.js with
+  // fixtures.js. Both hold personal data, so they stay out of git and the APK.
+  if (window.FIXTURES && window.localChecks) lines.push(JSON.stringify(window.localChecks(check, replay)));
+  else lines.push('(local accuracy checks skipped: no fixtures.js / local-checks.js)');
+
+  check('fat fraction at 69.5% of max HR', Science.fatFraction(139, 200), 0.5, 0.53);
+  check('fat fraction at 91.5% of max HR', Science.fatFraction(183, 200), 0, 0);
+  check('fat fraction at rest', Science.fatFraction(60, 200), 1, 1);
+  document.getElementById('out').textContent = lines.join('\n');
+</script>

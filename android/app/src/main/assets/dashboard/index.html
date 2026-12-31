@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LiveLink</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="logoGradient" gradientUnits="userSpaceOnUse" x1="22" y1="54" x2="86" y2="54">
+        <stop offset="0" stop-color="#1B8FB8"/>
+        <stop offset="1" stop-color="#62F08E"/>
+      </linearGradient>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></g></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.6M12 18.9v2.6M4.5 4.5l1.9 1.9M17.6 17.6l1.9 1.9M2.5 12h2.6M18.9 12h2.6M4.5 19.5l1.9-1.9M17.6 6.4l1.9-1.9"/><circle cx="12" cy="12" r="6.5"/></g></symbol>
+      <symbol id="i-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2-5 3.5 11 3-8 1.5 2H21"/></g></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v3.5h3.5"/><path d="M12 8v4.5l3 2"/></g></symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></g></symbol>
+      <symbol id="i-workouts" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></g></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5.5v13l9-6.5zM16.5 5.5H19v13h-2.5z" fill="currentColor"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5.5v13l-9-6.5zM7.5 5.5H5v13h2.5z" fill="currentColor"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="appbar">
+    <button id="navBack" class="icon-btn" aria-label="Back" hidden><svg><use href="#i-back"/></svg></button>
+    <h1 id="title" class="appbar-title">Today</h1>
+    <span id="links" class="links">
+      <span class="link"><i id="watchDot" class="dot"></i><span id="watchLabel">Watch</span></span>
+      <span class="link" id="rowerLink" hidden><i id="rowerDot" class="dot"></i>Rower</span>
+    </span>
+    <button id="shareBtn" class="icon-btn" aria-label="Export" hidden><svg><use href="#i-share"/></svg></button>
+    <button id="settingsBtn" class="icon-btn" aria-label="Settings"><svg><use href="#i-settings"/></svg></button>
+  </header>
+
+  <!-- Today -->
+  <main id="tab-today" class="view">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 108 108" aria-hidden="true">
+        <rect width="108" height="108" rx="26" fill="#0E131B"/>
+        <g fill="none" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+          <path stroke="url(#logoGradient)" d="M22 56.5H31.5L33.5 45L39 74L46.5 32.5L56 72.5C58.5 74 60 71 62 66.5C63.8 62.5 65.5 59.5 68 58.5C70.5 57.5 71 54.5 69.4 53C67.8 51.5 65.2 52.2 64.6 54.4"/>
+          <path stroke="#4FE393" d="M67 43.5A12.5 12.5 0 0 1 79.5 56"/>
+          <path stroke="#62F08E" d="M67 35.5A20.5 20.5 0 0 1 87 56"/>
+        </g>
+      </svg>
+      <div>
+        <div class="brand-name">LiveLink</div>
+        <p id="idleStatus" class="status">Start an activity with the LiveLink data field.</p>
+      </div>
+    </div>
+    <p id="pepTalk" class="pep"></p>
+
+    <button id="liveCard" class="live-card" hidden>
+      <span class="live-dot"></span>
+      <span><b id="liveTitle">Workout in progress</b><span id="liveDetail"></span></span>
+      <span class="live-go">Return</span>
+    </button>
+
+    <section class="card week-card">
+      <svg id="weekRing" class="ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="ring-track" cx="50" cy="50" r="42"/>
+        <circle id="weekArc" class="ring-arc" cx="50" cy="50" r="42"/>
+      </svg>
+      <div class="ring-center">
+        <b id="weekMinutes">0</b>
+        <span id="weekGoal">of 150 min</span>
+      </div>
+      <div class="week-side">
+        <div class="streak"><span class="flame">&#x1F525;</span><b id="streakWeeks">0</b></div>
+        <span id="streakLabel" class="muted">week streak</span>
+        <span id="freezes" class="muted"></span>
+        <span id="weekNote" class="week-note"></span>
+      </div>
+    </section>
+
+    <section class="card level-card" id="levelCard">
+      <div class="level-row"><b id="levelName">Level 1</b><span id="levelXp" class="muted"></span></div>
+      <div class="xp-bar"><i id="xpFill"></i></div>
+    </section>
+
+    <section id="nextTrophy" class="card next-trophy" hidden></section>
+
+    <div class="section-head"><span class="label">Last workout</span></div>
+    <div id="lastWorkout"></div>
+  </main>
+
+  <!-- History -->
+  <main id="tab-history" class="view" hidden>
+    <div class="history-head">
+      <span class="label">All workouts</span>
+      <span id="swipeHint" class="hint" hidden>Swipe left to delete, right to star</span>
+    </div>
+    <div id="history"></div>
+    <p id="historyEmpty" class="empty">Your workouts will appear here.</p>
+  </main>
+
+  <!-- Progress -->
+  <main id="tab-progress" class="view" hidden>
+    <section class="card">
+      <div class="level-row"><b id="pLevelName">Level 1</b><span id="pLevelXp" class="muted"></span></div>
+      <div class="xp-bar"><i id="pXpFill"></i></div>
+      <div class="stat-row" id="totals"></div>
+    </section>
+
+    <section class="card">
+      <div class="panel-head"><span class="label">Active minutes by week</span><span id="bestStreak" class="read"></span></div>
+      <div id="weekBars" class="week-bars"></div>
+    </section>
+
+    <section class="card">
+      <div class="panel-head"><span class="label">Trophies</span><span id="trophyCount" class="read"></span></div>
+      <div id="trophies" class="trophies"></div>
+    </section>
+
+    <section class="card">
+      <div class="panel-head"><span class="label">Personal records</span></div>
+      <div id="records" class="records"></div>
+    </section>
+
+    <section class="card">
+      <div class="panel-head"><span class="label">Weight trend</span><span id="weightNow" class="read"></span></div>
+      <canvas id="weightChart" class="chart tall"></canvas>
+      <p id="weightNote" class="note"></p>
+    </section>
+
+    <section class="card">
+      <div class="panel-head"><span class="label">Resting heart rate</span><span id="restNow" class="read"></span></div>
+      <canvas id="restChart" class="chart"></canvas>
+    </section>
+  </main>
+
+  <!-- Workouts -->
+  <main id="tab-workouts" class="view" hidden>
+    <p class="note">Start the <b>HIIT</b> activity on your watch with the LiveLink field to see heart rate here. Without the watch, workouts still count.</p>
+    <div id="routines"></div>
+  </main>
+
+  <!-- Routine detail -->
+  <main id="routine" class="view" hidden>
+    <p id="routineBlurb" class="note"></p>
+    <div id="routineMap"></div>
+    <div id="routineList"></div>
+  </main>
+
+  <!-- HIIT player -->
+  <main id="player" class="view player" hidden>
+    <section id="waitCard" class="card wait-card" hidden>
+      <div class="wait-pulse"></div>
+      <h2>Waiting for your watch</h2>
+      <p>Start the <b>HIIT</b> activity on your watch and LiveLink starts with it. Pausing the watch pauses the guide.</p>
+      <p class="note">Tip: load a LiveLink workout on the watch (Training &gt; Workouts) and the phone follows it step by step.</p>
+      <button id="startNoWatch" class="tonal wide">Start without the watch</button>
+    </section>
+    <div id="playerBody">
+    <div class="player-top">
+      <span id="phaseChip" class="phase-chip">Get ready</span>
+      <span id="intervalCount" class="muted"></span>
+      <span id="playerHr" class="hr-pill" hidden></span>
+    </div>
+    <div class="player-main">
+      <div class="countdown">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="ring-track" cx="50" cy="50" r="44"/>
+          <circle id="countArc" class="ring-arc" cx="50" cy="50" r="44"/>
+        </svg>
+        <b id="countText">10</b>
+      </div>
+      <div id="playerFigure" class="player-figure"></div>
+    </div>
+    <h2 id="exName" class="ex-name"></h2>
+    <p id="exCue" class="ex-cue"></p>
+    <p id="exNext" class="ex-next"></p>
+    <div id="playerMap" class="player-map"></div>
+    <div class="overall"><i id="overallFill"></i></div>
+    <div id="playerControls" class="player-controls">
+      <button id="prevBtn" class="icon-btn big" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+      <button id="pauseBtn" class="fab-large" aria-label="Pause"><svg><use id="pauseIcon" href="#i-pause"/></svg></button>
+      <button id="skipBtn" class="icon-btn big" aria-label="Skip"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <p id="watchNote" class="watch-note" hidden></p>
+    </div>
+  </main>
+
+  <!-- Settings -->
+  <main id="settings" class="view" hidden>
+    <section class="card">
+      <div class="label">Weekly goal</div>
+      <div class="stepper">
+        <button id="goalDown" class="tonal" aria-label="Lower goal">&minus;</button>
+        <b id="goalValue">150</b><span class="muted">active min</span>
+        <button id="goalUp" class="tonal" aria-label="Raise goal">+</button>
+      </div>
+      <p class="note">Minutes in zones 2&ndash;3 count once and zones 4&ndash;5 twice, like Garmin's intensity minutes. 150 is the WHO guideline.</p>
+    </section>
+    <section class="card">
+      <div class="label">HIIT cues</div>
+      <label class="switch-row"><span>Beeps</span><input id="beepsToggle" type="checkbox" role="switch"><i class="switch"></i></label>
+      <label class="switch-row"><span>Spoken cues</span><input id="voiceToggle" type="checkbox" role="switch"><i class="switch"></i></label>
+    </section>
+    <section class="card">
+      <div class="label">Backup</div>
+      <p id="backupStatus" class="note">Not set up.</p>
+      <div class="button-row">
+        <button id="backupChoose" class="filled">Back up to&hellip;</button>
+        <button id="backupNow" class="tonal" hidden>Back up now</button>
+      </div>
+      <button id="restoreBtn" class="text-btn">Restore from a backup&hellip;</button>
+      <p class="note">Pick a file in Google Drive once. LiveLink updates it after every workout, and on a new phone you can restore everything from it.</p>
+    </section>
+    <section class="card">
+      <div class="label">Exercise drawings</div>
+      <p class="note">From <a href="https://github.com/bryllim/workout-guide">Workout Guide</a> by Bryl Lim, based on <a href="https://github.com/everkinetic/data">Everkinetic</a> artwork. Licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Some drawings stand in for a similar move.</p>
+    </section>
+    <section class="card">
+      <div class="label">Your profile</div>
+      <p id="profileNote" class="note">Weight, height, heart rate zones and units come from your Garmin user profile. Change them in Garmin Connect under Settings &gt; User Profile.</p>
+    </section>
+  </main>
+
+  <!-- Live and saved workouts -->
+  <main id="dash" class="view" hidden>
+    <section class="hero">
+      <div>
+        <div class="label">Heart rate</div>
+        <div class="hero-row">
+          <span id="hr" class="hero-value">--</span>
+          <span class="hero-side">
+            <span id="zoneChip" class="chip">Zone --</span>
+            <span id="hrDetail" class="hero-detail">--</span>
+          </span>
+        </div>
+      </div>
+      <div class="hero-time">
+        <div class="label">Elapsed</div>
+        <div id="elapsed" class="time-value">0:00</div>
+      </div>
+    </section>
+
+    <div class="ruler" id="ruler">
+      <i class="seg z1"></i><i class="seg z2"></i><i class="seg z3"></i><i class="seg z4"></i><i class="seg z5"></i>
+      <b id="rulerMark"></b>
+    </div>
+
+    <section id="tiles" class="tiles"></section>
+
+    <section id="insight" class="insight">
+      <div id="insightTitle" class="insight-title">Warming up</div>
+      <div id="insightText" class="insight-text"></div>
+    </section>
+
+    <section class="panel" id="charts">
+      <div class="panel-head"><span class="label">Heart rate</span><span id="hrRead" class="read"></span></div>
+      <canvas id="hrChart" class="chart tall"></canvas>
+      <div id="powerBlock">
+        <div class="panel-head"><span class="label">Power <em>est</em></span><span id="powerRead" class="read"></span></div>
+        <canvas id="powerChart" class="chart"></canvas>
+      </div>
+      <div id="rateBlock">
+        <div class="panel-head"><span id="rateChartLabel" class="label">Cadence</span><span id="rateRead" class="read"></span></div>
+        <canvas id="rateChart" class="chart"></canvas>
+      </div>
+      <div class="axis"><span id="axisStart">0:00</span><span id="axisEnd">0:00</span></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span class="label">Time in zone</span></div>
+      <canvas id="zoneChart" class="zonebar"></canvas>
+      <div id="zoneLegend" class="zone-legend"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span class="label">Fuel <em>est</em></span><span id="fuelNow" class="read"></span></div>
+      <div class="fuel">
+        <div><span class="swatch fat"></span><span class="fuel-name">Fat</span><b id="fatG">0</b><small>g</small><span id="fatRate" class="sub"></span></div>
+        <div><span class="swatch carb"></span><span class="fuel-name">Carbs</span><b id="carbG">0</b><small>g</small><span id="carbRate" class="sub"></span></div>
+      </div>
+      <div class="fuel-bar"><i id="fatBar" class="fat"></i><i id="carbBar" class="carb"></i></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span class="label">Performance lab</span></div>
+      <div id="lab" class="lab"></div>
+    </section>
+  </main>
+
+  <button id="fab" class="fab" hidden><svg><use id="fabIcon" href="#i-play"/></svg><span id="fabLabel"></span></button>
+
+  <nav id="navbar" class="navbar">
+    <button data-tab="today" class="nav-item active"><span class="nav-pill"><svg><use href="#i-today"/></svg></span>Today</button>
+    <button data-tab="history" class="nav-item"><span class="nav-pill"><svg><use href="#i-history"/></svg></span>History</button>
+    <button data-tab="progress" class="nav-item"><span class="nav-pill"><svg><use href="#i-trophy"/></svg></span>Progress</button>
+    <button data-tab="workouts" class="nav-item"><span class="nav-pill"><svg><use href="#i-workouts"/></svg></span>Workouts</button>
+  </nav>
+
+  <div id="celebrate" class="overlay" hidden>
+    <div class="celebrate-card">
+      <div id="confetti" class="confetti" aria-hidden="true"></div>
+      <div class="celebrate-icon">&#x1F389;</div>
+      <h2 id="celebrateTitle">Workout complete!</h2>
+      <p id="celebrateSub" class="muted"></p>
+      <div class="xp-gain"><b id="xpGain">+0 XP</b><span id="levelUp"></span></div>
+      <div class="xp-bar big"><i id="celebrateXp"></i></div>
+      <p id="celebrateLevel" class="muted"></p>
+      <p id="celebrateWeek" class="celebrate-week"></p>
+      <div id="celebrateTrophies"></div>
+      <div id="celebrateRecords"></div>
+      <button id="celebrateDone" class="filled wide">Continue</button>
+      <button id="celebrateStretch" class="tonal wide cooldown" hidden>Cool down: 9-minute stretch</button>
+    </div>
+  </div>
+
+  <div id="dialog" class="overlay" hidden>
+    <div class="dialog">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogText"></p>
+      <div class="button-row end">
+        <button id="dialogCancel" class="text-btn">Cancel</button>
+        <button id="dialogOk" class="text-btn strong">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="snackbar" class="snackbar" hidden>
+    <span id="snackText"></span>
+    <button id="snackUndo">Undo</button>
+  </div>
+
+  <script src="science.js"></script>
+  <script src="charts.js"></script>
+  <script src="export.js"></script>
+  <script src="progress.js"></script>
+  <script src="body.js"></script>
+  <script src="hiit.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
