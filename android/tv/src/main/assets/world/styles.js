@@ -220,5 +220,165 @@ const semi = {
   backdrop: { color: 0x8fa3b8, snow: true },
 };
 
-export const STYLES = [lowpoly, toon, neon, semi];
+// --- E. Realistic-lite --------------------------------------------------------
+// Photographic sky panorama, lighting baked into vertex colours (unlit, cheap),
+// grey detail textures that fade with distance, forests in clusters, 3D trees
+// near the road and camera-facing impostor cards (pre-rendered once) beyond it.
+const SKY_U_AHEAD = 0.45;               // panorama column that faces down the route
+const SUN_U = 0.6, SUN_ELEV = 44 * Math.PI / 180;
+const sunPhi = 2 * Math.PI * (SUN_U - SKY_U_AHEAD);
+export const REAL_SUN = new THREE.Vector3(Math.cos(sunPhi) * Math.cos(SUN_ELEV), Math.sin(SUN_ELEV), Math.sin(sunPhi) * Math.cos(SUN_ELEV)).normalize();
+
+function detailTexture() {
+  // Grey noise around mid-grey: multiplied by 2 in the shader, so it averages to 1.
+  return canvasTexture(512, 512, (g, w, h) => {
+    const img = g.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const n = 128 + (Math.random() - 0.5) * 70 + 18 * Math.sin(x * 0.21 + Math.sin(y * 0.17) * 2);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.max(0, Math.min(255, n)); img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    g.globalAlpha = 0.25;
+    for (let k = 0; k < 2200; k++) {
+      g.fillStyle = Math.random() < 0.5 ? '#3a3a3a' : '#c8c8c8';
+      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 5);
+    }
+  }, { repeat: true, srgb: false });
+}
+
+function detailMaterial(map, scale) {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, map });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #ifdef USE_MAP
+        float dDist = vFogDepth;
+        vec3 d1 = texture2D(map, vMapUv).rgb;
+        vec3 d2 = texture2D(map, vMapUv * 0.11 + 0.37).rgb;
+        float fade = smoothstep(18.0, 260.0, dDist);
+        vec3 detail = mix(d1 * 2.0 * mix(d2 * 2.0, vec3(1.0), 0.5), vec3(1.0), fade);
+        diffuseColor.rgb *= detail;
+      #endif`);
+  };
+  map.repeat.set(scale, scale);
+  return m;
+}
+
+// A tree with its lighting baked into vertex colours, built from jittered cones
+// (conifer) or blobs (broadleaf). Returns a non-indexed BufferGeometry.
+export function bakedTree(kind, seed) {
+  let s = seed * 9301 + 49297;
+  const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const parts = [];
+  const add = (geo, color, dark) => parts.push({ geo: geo.index ? geo.toNonIndexed() : geo, color: new THREE.Color(color), dark });
+  const trunk = new THREE.CylinderGeometry(0.22, 0.34, 3.2, 6); trunk.translate(0, 1.6, 0);
+  add(trunk, 0x5a4433, 0.6);
+  if (kind === 'broad') {
+    for (let i = 0; i < 4; i++) {
+      const b = new THREE.IcosahedronGeometry(1.7 + r() * 0.9, 1);
+      b.translate((r() - 0.5) * 2.2, 4.6 + r() * 2.4, (r() - 0.5) * 2.2);
+      add(b, i % 2 ? 0x4f7a32 : 0x5e8a3a, 0.45);
+    }
+  } else {
+    const tiers = kind === 'tall' ? 5 : 4;
+    const height = kind === 'tall' ? 13 : 10;
+    for (let i = 0; i < tiers; i++) {
+      const t = i / tiers;
+      const radius = (kind === 'tall' ? 1.9 : 2.7) * (1 - t * 0.75);
+      const cone = new THREE.ConeGeometry(radius, height / tiers * 1.9, 9, 2, true);
+      cone.translate(0, 2.2 + t * height * 0.86 + height / tiers * 0.6, 0);
+      add(cone, i % 2 ? 0x2c4f2b : 0x325a30, 0.35);
+    }
+  }
+  const pos = [], col = [];
+  const n = new THREE.Vector3();
+  for (const part of parts) {
+    const p = part.geo.attributes.position;
+    part.geo.computeVertexNormals();
+    const nn = part.geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + (part.dark < 0.5 ? (r() - 0.5) * 0.35 : 0);
+      const y = p.getY(i) + (part.dark < 0.5 ? (r() - 0.5) * 0.3 : 0);
+      const z = p.getZ(i) + (part.dark < 0.5 ? (r() - 0.5) * 0.35 : 0);
+      pos.push(x, y, z);
+      n.set(nn.getX(i), nn.getY(i), nn.getZ(i));
+      const sun = Math.max(0, n.dot(REAL_SUN));
+      const sky = 0.5 + 0.5 * n.y;
+      const height = Math.min(1, y / 12);
+      const light = (0.32 + 0.38 * sky + 0.75 * sun) * (part.dark + (1 - part.dark) * (0.55 + 0.45 * height));
+      const v = 0.85 + r() * 0.3;
+      col.push(part.color.r * light * v, part.color.g * light * v, part.color.b * light * v);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return geo;
+}
+
+const real = {
+  id: 'real',
+  name: 'Realistic-lite',
+  blurb: 'Photo sky, baked light, impostor forests, detail textures',
+  terrainDetail: 2,
+  treeCandidates: 1100,
+  rocksPerChunk: 0,
+  impostors: true,
+  nearTreeU: 38,
+  baked: true,
+  textured: true,
+  panorama: { url: 'sky/alps_field.jpg', uAhead: SKY_U_AHEAD, band: 0.5625 },
+  maxScale: 0.8,
+  setup(scene, renderer) {
+    scene.background = new THREE.Color(0x8fa6bd);
+    scene.fog = new THREE.FogExp2(0x93a8bc, 0.00125);
+    renderer.toneMapping = THREE.NoToneMapping;
+  },
+  forest(wx, wz) {
+    return fbmLite(wx / 210, wz / 210);
+  },
+  terrainColor(hAbove, slope, r, au, wx, wz) {
+    if (au < 4.2) return mix(hex('#77706a'), hex('#857d74'), r);
+    const f = this.forest(wx, wz);
+    const meadow = mix(hex('#6f9a43'), hex('#86a94e'), r * 0.6 + 0.4 * fbmLite(wx / 40, wz / 40));
+    const floor = mix(hex('#3f5a2c'), hex('#4b6432'), r);
+    let c = mix(meadow, floor, Math.min(1, Math.max(0, (f - 0.42) * 6)));
+    c = mix(c, mix(hex('#8a857c'), hex('#a09a90'), r), Math.min(1, Math.max(0, slope * 1.5 - 0.5)));
+    return mix(c, hex('#eef1f4'), Math.min(1, Math.max(0, (hAbove - 150) / 25)));
+  },
+  bake(n) {
+    const sun = Math.max(0, n.x * REAL_SUN.x + n.y * REAL_SUN.y + n.z * REAL_SUN.z);
+    return 0.42 + 0.33 * (0.5 + 0.5 * n.y) + 0.62 * sun;
+  },
+  acceptTree(wx, wz, u, rnd) {
+    const f = this.forest(wx, wz);
+    if (Math.abs(u) < 9) return rnd < 0.05;
+    return f > 0.45 ? rnd < 0.95 : rnd < 0.04;
+  },
+  terrainMaterial() { return detailMaterial(detailTexture(), 1); },
+  roadMaterial: () => new THREE.MeshBasicMaterial({ map: roadTexture({ asphalt: '#3e3f44', edge: '#c9c9c2', dash: '#d9b948', noise: 30 }), color: 0xd8d8d8 }),
+  scenery() {
+    return [
+      { geo: bakedTree('conifer', 1), mat: new THREE.MeshBasicMaterial({ vertexColors: true }), kind: 'tree', tint: [0xffffff, 0xe6f0e0, 0xd8e4d0] },
+    ];
+  },
+  impostorVariants: () => [bakedTree('conifer', 1), bakedTree('tall', 2), bakedTree('conifer', 3), bakedTree('broad', 4)],
+  backdrop: null,
+};
+
+function fbmLite(x, y) {
+  // Small value-noise fBm, local so styles.js doesn't depend on route.js.
+  const h = (ix, iy) => { let n = (ix * 374761393 + iy * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
+  const sm = (t) => t * t * (3 - 2 * t);
+  let sum = 0, amp = 0.5, norm = 0, fx = x, fy = y;
+  for (let o = 0; o < 3; o++) {
+    const xi = Math.floor(fx), yi = Math.floor(fy), xf = sm(fx - xi), yf = sm(fy - yi);
+    const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+    sum += amp * (a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf);
+    norm += amp; amp *= 0.5; fx *= 2.1; fy *= 2.1;
+  }
+  return sum / norm;
+}
+
+export const STYLES = [lowpoly, toon, neon, semi, real];
 export const styleById = (id) => STYLES.find((s) => s.id === id) || lowpoly;

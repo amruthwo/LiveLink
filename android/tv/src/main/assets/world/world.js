@@ -8,6 +8,7 @@
 import * as THREE from './vendor/three/three.module.js';
 import { ProceduralRoute, terrainHeight, rng } from './route.js';
 import { STYLES, styleById } from './styles.js';
+import { buildImpostorAtlas, impostorMesh } from './impostors.js';
 
 const params = new URLSearchParams(location.search);
 const style = styleById(params.get('style') || 'lowpoly');
@@ -27,7 +28,8 @@ const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('aa') === '1', powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-let renderScale = 1;
+const fixedScale = Number(params.get('scale')) || 0;
+let renderScale = fixedScale || Math.min(1, style.maxScale || 1);
 function applySize() {
   renderer.setPixelRatio(basePixelRatio * renderScale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -50,6 +52,7 @@ const terrainMat = style.terrainMaterial();
 const roadMat = style.roadMaterial();
 const scenery = style.scenery();
 for (const item of scenery) if (item.tint) item.mat.color.set(0xffffff);
+const atlas = style.impostors ? buildImpostorAtlas(renderer, style.impostorVariants()) : null;
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1d2433, side: THREE.BackSide });
 const lineMat = style.lines ? new THREE.LineBasicMaterial({ vertexColors: true, fog: true }) : null;
 
@@ -104,7 +107,7 @@ function buildTerrain(k) {
       const ds = Math.max(1, (rn - rp) * ALONG_STEP);
       const slope = Math.hypot((heights[r * cols + cn] - heights[r * cols + cp]) / du,
         (heights[rn * cols + c] - heights[rp * cols + c]) / ds);
-      const rgb = style.terrainColor(heights[i] - elev[r], slope, rnd(), Math.abs(ACROSS[c]));
+      const rgb = style.terrainColor(heights[i] - elev[r], slope, rnd(), Math.abs(ACROSS[c]), pos[i * 3], pos[i * 3 + 2]);
       col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
     }
   }
@@ -112,7 +115,7 @@ function buildTerrain(k) {
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
       const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
-      index.push(a, d, b, b, d, e);
+      index.push(a, b, d, b, e, d); // counter-clockwise seen from above, so the faces point up
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -121,6 +124,13 @@ function buildTerrain(k) {
   if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(index);
   geo.computeVertexNormals();
+  if (style.baked) {
+    const nrm = geo.attributes.normal, nv = new THREE.Vector3();
+    for (let i = 0; i < rows * cols; i++) {
+      const light = style.bake(nv.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)));
+      col[i * 3] *= light; col[i * 3 + 1] *= light; col[i * 3 + 2] *= light;
+    }
+  }
   const group = new THREE.Group();
   group.add(new THREE.Mesh(geo, terrainMat));
 
@@ -181,7 +191,8 @@ function placements(k, count, minU, maxU, salt) {
     const wx = p.x + p.nx * u, wz = p.z + p.nz * u;
     const h = terrainHeight(route, s, u, wx, wz, 1);
     if (h - p.e > 125) continue; // tree line
-    out.push({ x: wx, y: h - 0.2, z: wz, rot: rnd() * Math.PI * 2, scale: 0.7 + rnd() * 0.7, pick: rnd() });
+    if (style.acceptTree && !style.acceptTree(wx, wz, u, rnd())) continue;
+    out.push({ x: wx, y: h - 0.2, z: wz, u, rot: rnd() * Math.PI * 2, scale: 0.7 + rnd() * 0.7, pick: rnd() });
   }
   return out;
 }
@@ -201,11 +212,18 @@ function instanced(geo, mat, list, tint, grow = 1) {
   return mesh;
 }
 
+function farFromRoad(t) { return Math.abs(t.u) > (style.nearTreeU || 40); }
+
 function buildChunk(k) {
   const group = new THREE.Group();
   group.add(buildTerrain(k));
   group.add(buildRoad(k));
-  const trees = placements(k, style.treesPerChunk, 6.5, 380, 1);
+  let trees = placements(k, style.treeCandidates || style.treesPerChunk, 6.5, 400, 1);
+  if (style.impostors) {
+    const far = trees.filter(farFromRoad);
+    trees = trees.filter((t) => !farFromRoad(t));
+    if (far.length) group.add(impostorMesh(atlas, far));
+  }
   const rocks = style.rocksPerChunk ? placements(k, style.rocksPerChunk, 5, 200, 2) : [];
   for (const item of scenery) {
     const list = item.kind === 'rock' ? rocks : trees;
@@ -241,6 +259,7 @@ scene.add(follow);
 
 (function backdrop() {
   const b = style.backdrop;
+  if (!b) return;
   const rnd = rng(99);
   const fogColor = scene.fog ? scene.fog.color : new THREE.Color(0x000000);
   const base = new THREE.Color(b.color).lerp(fogColor, 0.35);
@@ -269,6 +288,19 @@ scene.add(follow);
     }
   }
 })();
+
+if (style.panorama) {
+  const pano = style.panorama;
+  const geo = new THREE.SphereGeometry(3900, 64, 24, 0, Math.PI * 2, 0, Math.PI * pano.band);
+  geo.scale(-1, 1, 1); // seen from inside, unmirrored
+  const tex = new THREE.TextureLoader().load(pano.url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 2;
+  const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, fog: false, depthWrite: false, side: THREE.FrontSide }));
+  sky.rotation.y = 2 * Math.PI * pano.uAhead;
+  sky.renderOrder = -1;
+  follow.add(sky);
+}
 
 if (style.stars) {
   const rnd = rng(5), n = 1400, p = new Float32Array(n * 3);
@@ -334,7 +366,7 @@ function simulate(dt) {
   const q = route.at(ride.s + 24);
   look.set(q.x - q.nx * LANE, q.e + EYE - 0.35, q.z - q.nz * LANE);
   camera.lookAt(look);
-  follow.position.set(camera.position.x, 0, camera.position.z);
+  follow.position.set(camera.position.x, style.panorama ? camera.position.y : 0, camera.position.z);
   if (synthSun) {
     const f = route.at(ride.s + 3000);
     const dx = f.x - p.x, dz = f.z - p.z, len = Math.hypot(dx, dz) || 1;
@@ -387,6 +419,7 @@ function drawRideHud() {
 const frameMs = [];
 let lastFrame = 0, perfTimer = 0, scaleTimer = 0, frames = 0, fpsNow = 0;
 const MIN_SCALE = 0.5;
+const MAX_SCALE = style.maxScale || 1;
 
 function percentile(list, p) {
   const a = [...list].sort((x, y) => x - y);
@@ -394,6 +427,7 @@ function percentile(list, p) {
 }
 
 function adaptResolution(dt) {
+  if (fixedScale) return;
   scaleTimer += dt;
   if (scaleTimer < 1 || frameMs.length < 30) return;
   const recent = frameMs.slice(-30);
@@ -401,7 +435,7 @@ function adaptResolution(dt) {
   const budget = 1000 / fpsCap;
   let next = renderScale;
   if (avg > budget * 1.12) next = Math.max(MIN_SCALE, renderScale - 0.08);
-  else if (avg < budget * 1.03 && scaleTimer > 4) next = Math.min(1, renderScale + 0.04);
+  else if (avg < budget * 1.03 && scaleTimer > 4) next = Math.min(MAX_SCALE, renderScale + 0.04);
   else return;
   scaleTimer = 0;
   if (next !== renderScale) { renderScale = next; applySize(); }
@@ -452,6 +486,7 @@ function benchStep(dt, ms) {
     p95ms: +percentile(bench.ms, 0.95).toFixed(1),
     p99ms: +percentile(bench.ms, 0.99).toFixed(1),
     over33ms: bench.ms.filter((m) => m > 34).length,
+    over50ms: bench.ms.filter((m) => m > 50).length,
     scaleEnd: +renderScale.toFixed(2),
     scaleMin: +bench.minScale.toFixed(2),
     render: `${Math.round(window.innerWidth * basePixelRatio * renderScale)}x${Math.round(window.innerHeight * basePixelRatio * renderScale)}`,
@@ -461,6 +496,27 @@ function benchStep(dt, ms) {
     gpu: gpuName,
   };
   console.log('LLBENCH ' + JSON.stringify(result));
+  const runs = params.get('runs');
+  if (runs) {
+    const all = JSON.parse(sessionStorage.getItem('llbench') || '[]');
+    all.push(result);
+    sessionStorage.setItem('llbench', JSON.stringify(all));
+    const list = runs.split(',');
+    const ri = Number(params.get('ri') || 0) + 1;
+    if (ri < list.length) {
+      const [st, sc, fp] = list[ri].split(':');
+      params.set('style', st); params.set('scale', sc); params.set('fps', fp); params.set('ri', ri);
+      location.search = params.toString();
+      return;
+    }
+    console.log('LLBENCH_RUNS ' + JSON.stringify(all));
+    box.textContent = 'Benchmark runs\n\n' + all.map((r) =>
+      `${r.style.padEnd(8)} ${r.render.padStart(9)} cap ${r.cap}  ${String(r.fpsAvg).padStart(5)} fps  ` +
+      `p95 ${String(r.p95ms).padStart(5)} ms  >33ms ${String(r.over33ms).padStart(3)}`).join('\n');
+    sessionStorage.removeItem('llbench');
+    box.style.display = 'block';
+    return;
+  }
   if (suite) {
     const all = JSON.parse(sessionStorage.getItem('llbench') || '[]');
     all.push(result);
