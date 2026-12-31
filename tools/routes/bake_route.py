@@ -169,6 +169,198 @@ def resample(xz, step):
     return np.stack([np.interp(t, s, xz[:, 0]), np.interp(t, s, xz[:, 1])], 1), t
 
 
+
+# --- Road surroundings ------------------------------------------------------------
+
+VERGE_U = np.array([4.4, 5.0, 6.2, 7.5, 9.0, 11.5, 14.5, 18.0, 22.5, 28.0, 34.0])
+SHOULDER = 6.2      # flat gravel out to here
+VERGE_OUT = 34.0    # the verge meets the raw terrain here
+PUSH_OUT = 38.0     # the grid is pushed down inside this distance
+
+
+def smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def left_normals(xz):
+    """Unit normals to the left of travel; the same window trail.js uses."""
+    n = len(xz)
+    i = np.arange(n)
+    a, b = np.maximum(0, i - 3), np.minimum(n - 1, i + 4)
+    d = xz[b] - xz[a]
+    ln = np.hypot(d[:, 0], d[:, 1])[:, None]
+    return np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(ln, 1e-6)
+
+
+class Grid:
+    def __init__(self, x0, z0, res, h):
+        self.x0, self.z0, self.res, self.h = x0, z0, res, h
+
+    def __call__(self, x, z):
+        return map_coordinates(self.h, [(z - self.z0) / self.res, (x - self.x0) / self.res], order=1, mode='nearest')
+
+    def slope(self):
+        gz, gx = np.gradient(self.h, self.res)
+        return np.hypot(gx, gz)
+
+
+class ImageSampler:
+    def __init__(self, x0, z0, res, rgb):
+        self.x0, self.z0, self.res, self.rgb = x0, z0, res, rgb
+
+    def __call__(self, x, z):
+        c = np.clip(((x - self.x0) / self.res).astype(int), 0, self.rgb.shape[1] - 1)
+        r = np.clip(((z - self.z0) / self.res).astype(int), 0, self.rgb.shape[0] - 1)
+        return self.rgb[r, c]
+
+
+SIDES = np.array([1.0, -1.0])  # left, right
+
+
+def verge_profiles(xz, normals, road_e, grid):
+    """Heights relative to the road, shape (samples, 2 sides, len(VERGE_U))."""
+    U = VERGE_U
+    off = SIDES[None, :, None, None] * normals[:, None, None, :] * U[None, None, :, None]
+    p = xz[:, None, None, :] + off
+    rel = grid(p[..., 0], p[..., 1]) - road_e[:, None, None]
+    du = np.clip(U - SHOULDER, 0, None)
+    lo, hi = -du * 0.9 - 0.05, du * 1.1 - 0.05     # at most ~45 degree cuts and fills
+    clamped = np.clip(rel, lo, hi)
+    t = smoothstep(SHOULDER, VERGE_OUT, U)
+    v = clamped + (rel - clamped) * t
+    v[..., U <= SHOULDER] = -0.05
+    v[..., 0] = -0.08
+    return gaussian_filter1d(v, 2, axis=0, mode='nearest')
+
+
+def shoulder_colours(xz, normals, imgs):
+    acc = np.zeros((len(xz), 2, 3))
+    for u in (9.0, 11.0, 13.0):
+        p = xz[:, None, :] + SIDES[None, :, None] * normals[:, None, :] * u
+        acc += imgs(p[..., 0], p[..., 1])
+    return gaussian_filter1d(acc / 3, 3, axis=0, mode='nearest')
+
+
+def verge_at(verge, idx, side, u):
+    """Interpolate verge profiles at distance u (vectorised)."""
+    u = np.clip(u, VERGE_U[0], VERGE_U[-1])
+    j = np.clip(np.searchsorted(VERGE_U, u) - 1, 0, len(VERGE_U) - 2)
+    t = (u - VERGE_U[j]) / (VERGE_U[j + 1] - VERGE_U[j])
+    prof = verge[idx, side]
+    a = np.take_along_axis(prof, j[:, None], 1)[:, 0]
+    b = np.take_along_axis(prof, j[:, None] + 1, 1)[:, 0]
+    return a + (b - a) * t
+
+
+def nearest_on_route(xz, normals, x, z, limit):
+    tree = cKDTree(xz)
+    dist, idx = tree.query(np.stack([x, z], 1), distance_upper_bound=limit)
+    hit = np.isfinite(dist)
+    idx = np.where(hit, idx, 0)
+    d = np.stack([x, z], 1) - xz[idx]
+    side = np.where((d * normals[idx]).sum(1) >= 0, 0, 1)
+    return dist, idx, side, hit
+
+
+def push_grid_under_verge(h, gx, gz, xz, normals, road_e, verge):
+    flat = h.ravel().copy()
+    dist, idx, side, hit = nearest_on_route(xz, normals, gx.ravel(), gz.ravel(), PUSH_OUT)
+    d, i, sd = dist[hit], idx[hit], side[hit]
+    # Lowest verge point over the span a grid triangle can cover, so straight
+    # triangle edges stay under a curved verge.
+    vmin = np.minimum.reduce([verge_at(verge, i, sd, d), verge_at(verge, i, sd, d - 6), verge_at(verge, i, sd, d - 12)])
+    target = road_e[i] + vmin - 1.0
+    w = 1 - smoothstep(PUSH_OUT - 8, PUSH_OUT, d)
+    cur = flat[hit]
+    flat[hit] = cur - w * np.maximum(0, cur - target)
+    return flat.reshape(h.shape)
+
+
+def water_polygons(lon0, lat0, lon1, lat1, to_xz):
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import polygonize, unary_union
+    bb = f'({lat0},{lon0},{lat1},{lon1})'
+    q = (f'[out:json][timeout:120];(way["natural"="water"]{bb};relation["natural"="water"]{bb};'
+         f'way["waterway"="riverbank"]{bb};relation["waterway"="riverbank"]{bb};);out geom;')
+    els = overpass_ways(q)
+    xy = lambda g: [tuple(p) for p in to_xz(np.array([q['lon'] for q in g]), np.array([q['lat'] for q in g]))]
+    outers, inners = [], []
+    for e in els:
+        if e['type'] == 'way' and 'geometry' in e and len(e['geometry']) >= 4:
+            pts = xy(e['geometry'])
+            if pts[0] == pts[-1]:
+                outers.append(Polygon(pts).buffer(0))
+        elif e['type'] == 'relation':
+            o = [LineString(xy(m['geometry'])) for m in e.get('members', []) if m.get('role') == 'outer' and m.get('geometry')]
+            n = [LineString(xy(m['geometry'])) for m in e.get('members', []) if m.get('role') == 'inner' and m.get('geometry')]
+            outers += [p.buffer(0) for p in polygonize(o)]
+            inners += [p.buffer(0) for p in polygonize(n)]
+    if not outers:
+        return None
+    geom = unary_union(outers)
+    if inners:
+        geom = geom.difference(unary_union(inners))
+    return geom
+
+
+def water_surface(geom, gx, gz, raw, h, xz):
+    import shapely
+    from scipy.ndimage import binary_dilation, gaussian_filter
+    shapely.prepare(geom)
+    mask = shapely.contains_xy(geom, gx, gz)
+    # Never flood the road.
+    dist, _ = cKDTree(xz).query(np.stack([gx.ravel(), gz.ravel()], 1), distance_upper_bound=12)
+    mask &= ~np.isfinite(dist).reshape(mask.shape)
+    m = mask.astype(float)
+    den = gaussian_filter(m, 3)
+    level = gaussian_filter(raw * m, 3) / np.maximum(den, 1e-6) - 0.4
+    wide = binary_dilation(mask, iterations=2)
+    water = np.where(wide & (den > 1e-3), level, 0)
+    h = np.where(mask, np.minimum(h, level - 2.5), h)
+    return water, h
+
+
+def placements(xz, normals, road_e, verge, grid, raw_grid, imgs, water, cfg):
+    rng = np.random.default_rng(128)
+    n = len(xz)
+    reach = cfg.get('veg_reach_m', 260)
+    per = int(5 * reach / 25)               # one candidate per ~25 m^2
+    i = np.repeat(np.arange(n), 2 * per)
+    side = np.tile(np.repeat([0, 1], per), n)
+    u = rng.uniform(9, reach, len(i))
+    along = rng.uniform(-2.5, 2.5, len(i))
+    t = np.stack([-normals[:, 1], normals[:, 0]], 1)      # travel direction
+    p = xz[i] + SIDES[side][:, None] * normals[i] * u[:, None] + t[i] * along[:, None]
+    x, z = p[:, 0], p[:, 1]
+    # Drop candidates closer to another part of the road (inside of bends).
+    dist, ni, nside, _ = nearest_on_route(xz, normals, x, z, reach + 50)
+    keep = dist > 8.5
+    slope_map = raw_grid.slope()
+    sl = Grid(grid.x0, grid.z0, grid.res, slope_map)(x, z)
+    wet = Grid(grid.x0, grid.z0, grid.res, water)(x, z) > 0
+    rgb = imgs(x, z)
+    r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+    lum = rgb.mean(1)
+    green = np.clip((g - r + 8) / 25, 0, 1) * np.clip((150 - lum) / 60, 0, 1)
+    roll = rng.random(len(x))
+    p_tree = 0.35 * green ** 1.5 * (sl < 0.5)
+    p_bush = (0.05 + 0.25 * green) * (sl < 0.4)
+    p_rock = (0.02 + 0.12 * smoothstep(0.35, 0.9, sl)) * (sl < 1.3)
+    kind = np.full(len(x), -1)
+    kind[roll < p_tree] = 1
+    kind[(kind < 0) & (roll < p_tree + p_bush)] = 0
+    kind[(kind < 0) & (roll < p_tree + p_bush + p_rock)] = 2
+    keep &= (kind >= 0) & ~wet
+    x, z, kind, rgb, ni, nside, dist = x[keep], z[keep], kind[keep], rgb[keep], ni[keep], nside[keep], dist[keep]
+    sl = sl[keep]
+    y = np.where(dist < VERGE_OUT, road_e[ni] + verge_at(verge, ni, nside, dist), grid(x, z)) - 0.25
+    m = len(x)
+    scale = np.where(kind == 1, rng.uniform(2.6, 5.5, m),
+                     np.where(kind == 0, rng.uniform(0.45, 1.25, m), rng.uniform(0.35, 1.0, m) * (1 + 1.4 * np.clip(sl, 0, 1))))
+    return np.stack([x, z, y, kind, scale, rgb[:, 0] / 255, rgb[:, 1] / 255, rgb[:, 2] / 255, ni], 1)
+
+
 # --- Bake ------------------------------------------------------------------------
 
 def main(config_path):
@@ -210,24 +402,13 @@ def main(config_path):
     near_h = dem.grid(glon, glat)
     print(f'  near grid {nw}x{nh} at {nres} m, heights {near_h.min():.0f}..{near_h.max():.0f} m')
 
-    # Road profile: sample the DEM along the route, smooth it, cap the grade.
+    # Road profile: sample the DEM along the route and smooth it (~60 m window).
     rlon, rlat = to_lonlat(xz[:, 0], xz[:, 1])
-    road_e = dem.grid(rlon, rlat)
-    road_e = gaussian_filter1d(road_e, 12, mode='nearest')  # ~60 m window
-    # Burn the road into the near DEM: flat at road height within half width,
-    # blended back to the terrain over the shoulder.
-    half, blend = cfg['road_half_width_m'], cfg['road_blend_m']
-    tree = cKDTree(xz)
-    dist, idx = tree.query(np.stack([gx.ravel(), gz.ravel()], 1), distance_upper_bound=half + blend + 5)
-    hit = np.isfinite(dist)
-    flat = near_h.ravel()
-    t = np.clip((dist[hit] - half) / blend, 0, 1)
-    t = t * t * (3 - 2 * t)
-    flat[hit] = road_e[idx[hit]] - 0.15 + (flat[hit] - road_e[idx[hit]] + 0.15) * t
-    near_h = flat.reshape(nh, nw)
+    road_e = gaussian_filter1d(dem.grid(rlon, rlat), 12, mode='nearest')
+    normals = left_normals(xz)
+    raw = near_h.copy()
 
-    # Near imagery.
-    # One texture: keep it within 4096 px on the long side.
+    # Near imagery: one texture, within 4096 px on the long side.
     ires = max(cfg['near_img_res_m'], max(x1 - x0, z1 - z0) / 4096)
     iw, ih = int((x1 - x0) / ires), int((z1 - z0) / ires)
     ix, iz = np.meshgrid(x0 + (np.arange(iw) + 0.5) * ires, z0 + (np.arange(ih) + 0.5) * ires)
@@ -236,7 +417,34 @@ def main(config_path):
     img.prefetch(ilon.min(), ilat.min(), ilon.max(), ilat.max())
     near_rgb = img.grid(ilon, ilat)
     Image.fromarray(np.clip(near_rgb, 0, 255).astype(np.uint8)).save(out / 'near_img.jpg', quality=88)
-    print(f'  near imagery {iw}x{ih} at {ires} m')
+    print(f'  near imagery {iw}x{ih} at {ires:.2f} m')
+
+    grid = Grid(x0, z0, nres, raw)
+    imgs = ImageSampler(x0, z0, ires, near_rgb)
+
+    # Verge: the ground beside the road, sampled finely across (VERGE_U) so it can
+    # never cut into the road the way 8 m terrain triangles can.
+    verge = verge_profiles(xz, normals, road_e, grid)
+    verge_col = shoulder_colours(xz, normals, imgs)
+
+    # Push the terrain grid below the verge so it never pokes through.
+    near_h = push_grid_under_verge(near_h, gx, gz, xz, normals, road_e, verge)
+
+    # Water from OpenStreetMap: a flat surface, with the terrain lowered beneath it.
+    water = np.zeros_like(near_h)
+    wpoly = water_polygons(glon.min(), glat.min(), glon.max(), glat.max(), to_xz)
+    if wpoly is not None:
+        water, near_h = water_surface(wpoly, gx, gz, raw, near_h, xz)
+    print(f'  water cells {(water > 0).sum()}')
+
+    # Vegetation and boulders, placed from imagery colour and slope.
+    veg = placements(xz, normals, road_e, verge, Grid(x0, z0, nres, near_h), grid, imgs, water, cfg)
+    print(f'  placements: bushes {(veg[:, 3] == 0).sum()}, trees {(veg[:, 3] == 1).sum()}, boulders {(veg[:, 3] == 2).sum()}')
+
+    (out / 'verge.bin').write_bytes(np.clip(np.round(verge * 10), -32000, 32000).astype('<i2').tobytes())
+    (out / 'verge_col.bin').write_bytes(verge_col.astype(np.uint8).tobytes())
+    (out / 'water.bin').write_bytes(np.where(water > 0, np.clip(np.round(water * 10) + 10000, 1, 65535), 0).astype('<u2').tobytes())
+    (out / 'veg.bin').write_bytes(veg.astype('<f4').tobytes())
 
     # Far square for the horizon.
     half_far = cfg['far_half_km'] * 1000
@@ -272,6 +480,8 @@ def main(config_path):
         'points': [[round(float(a), 2), round(float(b), 2), round(float(e), 2)] for (a, b), e in zip(xz, road_e)],
         'near': {'x0': float(x0), 'z0': float(z0), 'res': nres, 'w': nw, 'h': nh,
                  'img': {'w': iw, 'h': ih, 'res': ires}},
+        'verge': {'offsets': VERGE_U.tolist()},
+        'veg': int(len(veg)),
         'far': {'x0': -half_far, 'z0': -half_far, 'res': fres, 'n': fn},
         'sun': cfg.get('sun', {'azimuth': 135, 'elevation': 40}),
         'attribution': [

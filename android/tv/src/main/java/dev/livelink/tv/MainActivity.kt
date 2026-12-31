@@ -17,6 +17,8 @@ import java.io.IOException
 // load (file:// URLs can't import modules).
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var link: PhoneLink? = null
+    private var pageReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,8 +37,9 @@ class MainActivity : Activity() {
             webViewClient = AssetClient()
         }
         setContentView(webView)
-        val query = intent.getStringExtra("query") ?: ""
-        webView.loadUrl("$ORIGIN/world/index.html${if (query.isNotEmpty()) "?$query" else ""}")
+        // Default: the real trail, following the workout relayed by the phone.
+        val query = intent.getStringExtra("query") ?: DEFAULT_QUERY
+        webView.loadUrl("$ORIGIN/world/index.html?$query")
         webView.requestFocus()
     }
 
@@ -51,9 +54,23 @@ class MainActivity : Activity() {
 
     override fun onPause() { super.onPause(); webView.onPause() }
     override fun onResume() { super.onResume(); webView.onResume() }
-    override fun onDestroy() { webView.destroy(); super.onDestroy() }
+    override fun onDestroy() { link?.stop(); webView.destroy(); super.onDestroy() }
+
+    private fun startLink() {
+        if (link != null) return
+        link = PhoneLink(this) { line ->
+            // Passed as a JSON string literal and parsed by the page: never run as code.
+            val quoted = org.json.JSONObject.quote(line)
+            runOnUiThread { if (pageReady) webView.evaluateJavascript("window.LLTV && LLTV.onMessage($quoted)", null) }
+        }.also { it.start() }
+    }
 
     private inner class AssetClient : WebViewClient() {
+        override fun onPageFinished(view: WebView, url: String) {
+            pageReady = true
+            if (url.contains("link=1")) startLink()
+        }
+
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
             if (url.host != HOST) return null
@@ -70,6 +87,7 @@ class MainActivity : Activity() {
     companion object {
         private const val HOST = "appassets.androidplatform.net"
         private const val ORIGIN = "https://$HOST"
+        private const val DEFAULT_QUERY = "trail=moab-128&link=1&scale=1&fps=30"
         private fun mimeOf(path: String) = when (path.substringAfterLast('.').lowercase()) {
             "html" -> "text/html"
             "js", "mjs" -> "text/javascript"

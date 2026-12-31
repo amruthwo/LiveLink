@@ -28,7 +28,8 @@ private const val PICK_RESTORE = 2
 
 // Hosts the web dashboard, feeds it packets from the watch, and keeps workout
 // history. The dashboard stays web code so another data source could replace this
-// class later. Nothing leaves the phone unless a workout is exported by hand.
+// class later. Live data goes only to LiveLink TV on the home Wi-Fi (TvLink);
+// nothing else leaves the phone unless a workout is exported by hand.
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
@@ -46,6 +47,8 @@ class MainActivity : Activity() {
     // before it leaves the app.
     private var canGoBack = false
     private var backCallback: Any? = null
+    private var tvLink: TvLink? = null
+    private var tvClients = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +57,12 @@ class MainActivity : Activity() {
         store = WorkoutStore(this)
         progress = ProgressStore(this)
         backup = Backup(this, store, progress)
+        tvLink = TvLink(this) { n ->
+            runOnUiThread {
+                if (n > tvClients) toast("LiveLink TV connected")
+                tvClients = n
+            }
+        }.also { it.start() }
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -95,6 +104,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        tvLink?.stop()
         if (sdkReady) {
             connectIQ.unregisterAllForEvents()
             connectIQ.shutdown(this)
@@ -160,6 +170,7 @@ class MainActivity : Activity() {
 
     private fun onPacket(packet: List<Int>) {
         store.record(packet)
+        tvLink?.send(packet)
         if (dashboardReady) webView.evaluateJavascript("LL.onPacket([${packet.joinToString(",")}]);", null)
     }
 
@@ -232,6 +243,19 @@ class MainActivity : Activity() {
         if (dashboardReady) webView.evaluateJavascript(script, null)
     }
 
+    // Spoken cues duck whatever else is playing (an audiobook or music in the
+    // earbuds) for the length of the phrase, then hand the audio back.
+    private val cueAttributes = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private val focusRequest by lazy {
+        android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(cueAttributes)
+            .build()
+    }
+    private val audioManager by lazy { getSystemService(android.media.AudioManager::class.java) }
+
     private fun say(text: String) {
         val tts = speech
         if (tts == null) {
@@ -239,13 +263,30 @@ class MainActivity : Activity() {
                 speechReady = status == TextToSpeech.SUCCESS
                 if (speechReady) {
                     speech?.language = Locale.getDefault()
-                    speech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cue")
+                    speech?.setAudioAttributes(cueAttributes)
+                    speech?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id: String?) {}
+                        override fun onDone(id: String?) { releaseFocus() }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(id: String?) { releaseFocus() }
+                    })
+                    speakNow(text)
                 }
             }
         } else if (speechReady) {
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cue")
+            speakNow(text)
         }
     }
+
+    private fun speakNow(text: String) {
+        audioManager.requestAudioFocus(focusRequest)
+        speech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "cue")
+    }
+
+    private fun releaseFocus() {
+        if (speech?.isSpeaking != true) audioManager.abandonAudioFocusRequest(focusRequest)
+    }
+
 
     private fun pickBackup() {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {

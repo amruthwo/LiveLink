@@ -26,6 +26,25 @@
   #style span { font-size: 1.7vh; opacity: 0.75; }
   #bench { left: 50%; top: 50%; transform: translate(-50%, -50%); font: 600 2.2vh/1.5 ui-monospace, monospace;
     background: rgba(0,0,0,0.8); padding: 2.5vh 2.5vw; border-radius: 1.5vh; white-space: pre; display: none; }
+  #knob { left: 5vw; top: 15vh; background: rgba(10,14,22,0.62); border-radius: 1.6vh; padding: 1.8vh 1.6vw; min-width: 21vw; }
+  #knob.soon { animation: soon 0.8s ease-in-out infinite alternate; }
+  @keyframes soon { from { box-shadow: 0 0 0 0.3vh rgba(255,179,71,0.25); } to { box-shadow: 0 0 0 0.6vh rgba(255,179,71,0.9); } }
+  .kstep { font-size: 1.8vh; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
+  .krow { display: flex; align-items: baseline; gap: 1vw; margin: 0.4vh 0 1vh; }
+  .kbig { font-size: 8vh; font-weight: 800; line-height: 1; }
+  .kturns { font-size: 2.4vh; opacity: 0.85; }
+  .kpips { display: flex; gap: 0.35vw; margin-bottom: 1.2vh; }
+  .kpips i { width: 0.9vw; height: 2.2vh; border-radius: 0.3vh; background: rgba(255,255,255,0.18); }
+  .kpips i.on { background: #ffb347; } .kpips i.next { background: rgba(255,179,71,0.45); }
+  .kpips i.q { margin-right: 0.5vw; }
+  .kcount { font-size: 3vh; font-weight: 700; }
+  .kdim { font-size: 2.2vh; font-weight: 600; color: #ffcf8a; margin-left: 0.6vw; }
+  #session { left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; font-size: 3.4vh; font-weight: 700;
+    background: rgba(0,0,0,0.65); padding: 3vh 3vw; border-radius: 2vh; line-height: 1.5; }
+  #session small { display: block; font-size: 2vh; font-weight: 500; opacity: 0.8; }
+  #linkDot { right: 5vw; top: 5vh; font-size: 1.8vh; font-weight: 600; background: rgba(0,0,0,0.45); padding: 0.8vh 1.2vw; border-radius: 3vh; }
+  #linkDot::before { content: ""; display: inline-block; width: 1.1vh; height: 1.1vh; border-radius: 50%; margin-right: 0.6vw; background: #ffb347; }
+  #linkDot.on::before { background: #5fd38a; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -38,9 +57,19 @@
   <div><div id="grade" class="small">0.0%</div><div class="cap">Grade</div></div>
   <div><div id="dist" class="small">0.00</div><div class="cap" id="distUnit">Miles</div></div>
   <div><div id="climb" class="small">0</div><div class="cap">Climb ft</div></div>
+  <div id="hrBox" class="hidden"><div id="hr" class="small">--</div><div class="cap">Heart rate</div></div>
+  <div id="cadBox" class="hidden"><div id="cad" class="small">--</div><div class="cap">Cadence</div></div>
 </div>
 <canvas id="profile" class="hud"></canvas>
 <div id="bench" class="hud"></div>
+<div id="knob" class="hud hidden">
+  <div class="kstep" id="kStep"></div>
+  <div class="krow"><span class="kbig" id="kVal">k0</span><span class="kturns" id="kTurns"></span></div>
+  <div class="kpips" id="kPips"></div>
+  <div class="kcount"><span id="kCount">0:00</span> <span class="kdim" id="kNext"></span></div>
+</div>
+<div id="session" class="hud hidden"></div>
+<div id="linkDot" class="hud hidden"></div>
 <script type="module" src="trail-main.js"></script>
 </body>
 </html>

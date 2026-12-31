@@ -228,9 +228,11 @@
       // A new workout takes over the screen, unless a HIIT routine is waiting
       // or running -- that screen shows the watch's heart rate itself.
       stopReplay();
-      if (screen !== 'player' && !watchWorkout(p)) show('live');
+      if (screen !== 'player' && !(live.sport === 'training' && watchWorkout(p))) show('live');
     }
+    if (live !== before) rideCue = { idx: -1, warned: -1, startT: 0 };
     if (live.sport === 'training') followWatch(p);
+    else if (live.sport === 'cycling') rideCues(p);
     if (!wasFinished && live.finished) {
       saveScale(live);
       if (player && watchMode) endPlayerFromWatch();
@@ -243,6 +245,36 @@
       lastRenderMs = now;
       if (screen === 'home' && tab === 'today') renderLiveCard();
       else if (screen === 'live') render();
+    }
+  }
+
+  // Ride plans (plans.js): spoken knob cues for the step the watch is on, so they
+  // reach the earbuds. The TV shows the same steps.
+  let rideCue = { idx: -1, warned: -1, startT: 0 };
+  function turnWords(d, k) {
+    if (d === 1) return 'a quarter turn up';
+    if (d > 1) return `${d} quarter turns up`;
+    if (d === -1) return 'a quarter turn down';
+    return `down to knob ${k}`;
+  }
+  function rideCues(p) {
+    const plan = window.RIDE_PLANS && window.RIDE_PLANS[num(p[F.STEP_ROUTINE])];
+    const i = num(p[F.STEP_INDEX]);
+    if (!plan || p[F.TIMER_STATE] !== TIMER_ON || i == null || i < 0 || i >= plan.steps.length) return;
+    const t = p[F.TIMER_MS] / 1000, st = plan.steps[i], nx = plan.steps[i + 1];
+    if (i !== rideCue.idx) {
+      const prev = plan.steps[rideCue.idx];
+      const planned = plan.steps.slice(0, i).reduce((acc, s) => acc + s.seconds, 0);
+      rideCue.startT = prev ? t : Math.min(t, planned);
+      if (!prev) say(`${plan.name}. Knob ${st.knob}: fully off, then ${st.knob} quarter turns.`);
+      else say(`${st.knob !== prev.knob ? turnWords(st.knob - prev.knob, st.knob) + ', ' : ''}knob ${st.knob}.`);
+      rideCue.idx = i;
+      rideCue.warned = -1;
+    }
+    const left = st.seconds - (t - rideCue.startT);
+    if (nx && nx.knob !== st.knob && left <= 11 && left > 4 && rideCue.warned !== i) {
+      rideCue.warned = i;
+      say(`In 10 seconds, ${turnWords(nx.knob - st.knob, nx.knob)}.`);
     }
   }
 

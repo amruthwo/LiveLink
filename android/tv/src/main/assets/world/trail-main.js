@@ -9,6 +9,12 @@ let fpsCap = Number(params.get('fps')) === 30 ? 30 : 60;
 const benchSeconds = Number(params.get('bench')) || 0;
 const fixedScale = Number(params.get('scale')) || 0.67;
 const LANE = 1.9, EYE = 1.65;
+const planId = params.get('plan');
+// link=1: follow the workout on the watch, relayed by the phone app (PhoneLink.kt).
+const linked = params.get('link') === '1';
+const PLAN_IDS = { 6: 'knob_ladder' };
+const F = { TIMER_MS: 2, TIMER_STATE: 3, HR: 4, CADENCE: 5, SPEED: 6, DISTANCE: 7, SPORT: 23, STEP_ROUTINE: 26, STEP_INDEX: 27 };
+const TIMER_ON = 3;
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -33,10 +39,14 @@ const trail = await loadTrail(trailId, scene, renderer);
 const route = trail.route;
 $('styleName').textContent = trail.meta.name;
 
-// Ride: constant rider power through simple road physics, so the grade matters.
+// Ride: rider power through simple road physics, so the grade matters. Until the
+// phone link exists the power is simulated (from the knob in a plan).
 const ride = { s: Number(params.get('s')) || 30, v: 7, climb: 0, lastE: 0, power: 190 };
 ride.lastE = route.elevation(ride.s);
 function simulate(dt) {
+  if (linked) return followRide(dt);
+  if (plan && session.state !== 'running') return;
+  if (plan) ride.power = 115 + 13 * currentStep().knob;
   const m = 90, g = 9.81, crr = 0.0045, cda = 0.36, rho = 1.03;
   const gr = route.grade(ride.s);
   const f = ride.power / Math.max(ride.v, 2) - m * g * (gr + crr) - 0.5 * rho * cda * ride.v * ride.v;
@@ -71,7 +81,18 @@ function drawProfile() {
   const x = ride.s / route.length * w;
   pctx.fillStyle = '#fff'; pctx.beginPath(); pctx.arc(x, y(route.elevation(ride.s)), 6, 0, 7); pctx.fill();
 }
+let flashTimer = 0;
+function flash(text) {
+  const b = $('bench');
+  b.textContent = text; b.style.display = 'block';
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => { b.style.display = 'none'; }, 1500);
+}
 function drawRideHud() {
+  if (linked) {
+    $('hr').textContent = watch.hr ?? '--';
+    $('cad').textContent = watch.cad ?? '--';
+    if (watch.link === 'connected' && performance.now() - watch.last > 10000) { watch.link = 'searching'; drawLink(); }
+  }
   $('speed').textContent = Math.round(ride.v * 2.23694);
   const gr = route.grade(ride.s) * 100;
   $('grade').textContent = (gr >= 0 ? '+' : '') + gr.toFixed(1) + '%';
@@ -90,7 +111,7 @@ function drawPerf(fps) {
   const avg = frameMs.reduce((a, b) => a + b, 0) / (frameMs.length || 1);
   $('perf').textContent = `FPS ${fps}  cap ${fpsCap}\nframe ${avg.toFixed(1)} ms  p95 ${percentile(frameMs, 0.95).toFixed(1)}\n` +
     `render ${renderer.domElement.width}x${renderer.domElement.height}\ndraws ${info.calls}  tris ${Math.round(info.triangles / 1000)}k\n` +
-    `tiles near ${st.nearTiles} far ${st.farTiles}\ntex ${renderer.info.memory.textures}  geo ${renderer.info.memory.geometries}\n${gpuName}`;
+    `tiles near ${st.nearTiles} far ${st.farTiles}  plants ${st.plants}\ntex ${renderer.info.memory.textures}  geo ${renderer.info.memory.geometries}\n${gpuName}`;
 }
 const bench = { t: -5, ms: [] };
 function benchStep(dt, ms) {
@@ -108,7 +129,180 @@ function benchStep(dt, ms) {
   $('bench').style.display = 'block';
 }
 
+// Session: a ride plan (plans/<id>.json, made by tools/make_ride_plans.py)
+// running on the same clock as the matching watch workout.
+let plan = planId ? await (await fetch(`plans/${planId}.json`)).json() : null;
+const session = { state: plan || linked ? 'waiting' : 'off', t: 0, chimed: -1 };
+// Chimes are off by default: the phone speaks the cues into the rider's earbuds.
+let sound = params.get('sound') === '1';
+let audio = null;
+function chime(freqs) {
+  if (!sound) return;
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    freqs.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + i * 0.18;
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+      o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + 0.55);
+    });
+  } catch { /* no audio */ }
+}
+function stepAt(t) {
+  if (linked && plan) {
+    if (watch.step < 0) return { i: 0, left: plan.steps[0].seconds };
+    if (watch.step >= plan.steps.length) return { i: plan.steps.length, left: 0 };
+    return { i: watch.step, left: Math.max(0, plan.steps[watch.step].seconds - (t - watch.stepStart)) };
+  }
+  let acc = 0;
+  for (let i = 0; i < plan.steps.length; i++) {
+    acc += plan.steps[i].seconds;
+    if (t < acc) return { i, left: acc - t };
+  }
+  return { i: plan.steps.length, left: 0 };
+}
+function currentStep() { return plan.steps[Math.min(plan.steps.length - 1, stepAt(session.t).i)]; }
+const turns = (k) => { const w = Math.floor(k / 4), q = ['', '¼', '½', '¾'][k % 4]; return k ? `${w || ''}${q} turn${k > 4 ? 's' : ''} from off` : 'fully off'; };
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function showPlan() {
+  $('knob').classList.remove('hidden');
+  $('styleName').textContent = `${plan.name} · ${trail.meta.name}`;
+  if (!linked) document.querySelector('#style span').textContent = 'OK start/pause · ◀ ▶ nudge 5 s to match the watch';
+  if (!linked) showStats = params.get('stats') === '1';
+  $('kPips').innerHTML = Array.from({ length: 18 }, (_, i) => `<i class="${i % 4 === 3 ? 'q' : ''}"></i>`).join('');
+}
+if (plan) showPlan();
+
+// --- Phone link -------------------------------------------------------------
+const watch = { link: 'searching', name: '', last: 0, p: null, timer: 0, state: 0, started: false,
+  step: -1, stepStart: 0, dist: 0, speed: 0, hr: null, cad: null };
+const valid = (v) => (v == null || v < 0 ? null : v);
+async function onPacket(p) {
+  if (p[0] === 200) return;                     // profile packet: not needed yet
+  watch.p = p;
+  watch.timer = p[F.TIMER_MS] / 1000;
+  watch.state = p[F.TIMER_STATE];
+  watch.speed = (valid(p[F.SPEED]) || 0) / 100;
+  watch.dist = valid(p[F.DISTANCE]) || 0;
+  watch.hr = valid(p[F.HR]);
+  watch.cad = valid(p[F.CADENCE]);
+  const code = p[F.STEP_ROUTINE], idx = p[F.STEP_INDEX];
+  if (!plan && PLAN_IDS[code]) {
+    plan = await (await fetch(`plans/${PLAN_IDS[code]}.json`)).json();
+    showPlan();
+  }
+  if (plan && code === plan.code && idx >= 0 && idx !== watch.step) {
+    const planned = plan.steps.slice(0, idx).reduce((a, s) => a + s.seconds, 0);
+    watch.stepStart = watch.step < 0 ? Math.min(watch.timer, planned) : watch.timer;
+    watch.step = idx;
+  }
+  if (watch.state === TIMER_ON) {
+    if (!watch.started) { watch.started = true; ride.climb = 0; }
+    session.state = 'running';
+    session.t = watch.timer;
+  } else if (watch.started) {
+    session.state = watch.state === 0 ? 'done' : 'paused';
+  }
+  $('hrBox').classList.remove('hidden');
+  $('cadBox').classList.remove('hidden');
+}
+window.LLTV = {
+  onMessage(text) {
+    let msg;
+    try { msg = JSON.parse(text); } catch { return; }
+    watch.last = performance.now();
+    if (msg.t === 'link') { watch.link = msg.state; if (msg.name) watch.name = msg.name; }
+    else if (msg.t === 'hello') { watch.link = 'connected'; watch.name = msg.name || watch.name; }
+    else if (msg.t === 'pkt' && Array.isArray(msg.p)) onPacket(msg.p);
+    drawLink();
+  },
+};
+function drawLink() {
+  if (!linked) return;
+  const dot = $('linkDot');
+  dot.classList.remove('hidden');
+  const on = watch.link === 'connected';
+  dot.classList.toggle('on', on);
+  dot.textContent = on ? `Phone: ${watch.name || 'connected'}` : 'Looking for phone\u2026';
+}
+// Real speed from the bike sensor, with the route position eased toward the
+// watch's distance so the two never drift apart.
+function followRide(dt) {
+  if (session.state === 'running') session.t += dt;
+  const target = 30 + (watch.dist % (route.length - 120));
+  ride.v += (watch.speed - ride.v) * Math.min(1, dt * 2);
+  if (session.state !== 'running') { ride.v = 0; return; }
+  ride.s += ride.v * dt;
+  const err = target - ride.s;
+  if (Math.abs(err) > 60) ride.s = target; else ride.s += err * Math.min(1, dt * 0.5);
+  const e = route.elevation(ride.s);
+  if (e > ride.lastE) ride.climb += e - ride.lastE;
+  ride.lastE = e;
+}
+if (linked) {
+  showStats = params.get('stats') === '1';
+  document.querySelector('#style span').textContent = 'Follows your watch \u00b7 \u25bc sound \u00b7 \u25b2 stats';
+  drawLink();
+}
+function drawSession() {
+  const box = $('session');
+  if (linked) {
+    if (session.state === 'waiting') {
+      box.innerHTML = watch.link === 'connected'
+        ? `Ready when you are<small>Start your ride on the watch. The TV follows along.${plan ? `<br>Knob: fully off, then ${plan.steps[0].knob} quarter turns.` : ''}</small>`
+        : 'Looking for your phone\u2026<small>Open LiveLink on the phone, on the same Wi-Fi.</small>';
+    } else if (session.state === 'paused') box.innerHTML = 'Paused<small>Resume on the watch</small>';
+    else if (session.state === 'done') box.innerHTML = `Ride complete<small>${mmss(watch.timer)} \u00b7 ${(watch.dist / 1609.34).toFixed(2)} mi \u00b7 saved on your phone</small>`;
+    box.classList.toggle('hidden', session.state === 'running');
+    if (!plan) return;
+  }
+  if (!plan) return;
+  const { i, left } = stepAt(session.t);
+  if (linked) {
+    /* overlays handled above */
+  } else if (session.state === 'waiting') {
+    box.innerHTML = `${plan.name}<small>Turn the knob fully off, then 2 quarter turns.<br>Press OK as you press Start on the watch.</small>`;
+  } else if (session.state === 'paused') box.innerHTML = 'Paused<small>OK to resume</small>';
+  else if (i >= plan.steps.length) { session.state = 'done'; box.innerHTML = `Ride complete<small>${mmss(session.t)} · ${(ride.s / 1609.34).toFixed(2)} mi (simulated)</small>`; }
+  if (!linked) box.classList.toggle('hidden', session.state === 'running');
+  const st = plan.steps[Math.min(i, plan.steps.length - 1)], nx = plan.steps[i + 1];
+  $('kStep').textContent = `Step ${Math.min(i + 1, plan.steps.length)}/${plan.steps.length} · ${st.name} · ${plan.cadence[0]}-${plan.cadence[1]} rpm`;
+  $('kVal').textContent = `k${st.knob}`;
+  $('kTurns').textContent = turns(st.knob);
+  const soon = nx && left <= 10 && session.state === 'running';
+  [...$('kPips').children].forEach((p, j) => {
+    p.classList.toggle('on', j < st.knob);
+    p.classList.toggle('next', !!soon && j >= st.knob && j < nx.knob);
+  });
+  $('kCount').textContent = mmss(left);
+  const d = nx ? nx.knob - st.knob : 0;
+  $('kNext').textContent = nx ? (d ? `next ${d > 0 ? '+' : '−'}${Math.abs(d)} ¼ turn${Math.abs(d) > 1 ? 's' : ''} → k${nx.knob}` : `next: ${nx.name}`) : 'last step';
+  $('knob').classList.toggle('soon', !!soon && d !== 0);
+  if (session.state === 'running') {
+    if (soon && d && session.chimed !== i) { session.chimed = i; chime([660]); }
+    if (session.lastStep !== undefined && session.lastStep !== i) chime([880, 1175]);
+    session.lastStep = i;
+  }
+}
+
 addEventListener('keydown', (e) => {
+  if (linked) {
+    if (e.key === 'ArrowDown') { sound = !sound; chime([660]); flash(sound ? 'Sound on' : 'Sound off'); }
+    else if (e.key === 'ArrowUp') showStats = !showStats;
+    return;
+  }
+  if (plan) {
+    if (e.key === 'Enter') {
+      session.state = session.state === 'running' ? 'paused' : session.state === 'done' ? 'done' : 'running';
+      if (session.state === 'running') chime([523]);
+    } else if (e.key === 'ArrowRight') session.t += 5;
+    else if (e.key === 'ArrowLeft') session.t = Math.max(0, session.t - 5);
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') showStats = !showStats;
+    drawSession();
+    return;
+  }
   if (e.key === 'ArrowRight') { ride.s = Math.min(route.length - 100, ride.s + 1000); trail.update(camera, 0, true); }
   else if (e.key === 'ArrowLeft') { ride.s = Math.max(30, ride.s - 1000); trail.update(camera, 0, true); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') fpsCap = fpsCap === 60 ? 30 : 60;
@@ -117,6 +311,7 @@ addEventListener('keydown', (e) => {
 
 placeCamera();
 trail.update(camera, 0, true);
+drawSession();
 let last = performance.now(), skip = 0, perfT = 0, hudT = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -125,6 +320,7 @@ function frame(now) {
   const ms = fpsCap === 30 ? skip : raw;
   skip = 0; last = now;
   const dt = Math.min(0.1, ms / 1000);
+  if (plan && !linked && session.state === 'running') session.t += dt;
   simulate(dt);
   placeCamera();
   trail.update(camera, dt);
@@ -133,7 +329,7 @@ function frame(now) {
   frameMs.push(ms); if (frameMs.length > 120) frameMs.shift();
   benchStep(dt, ms);
   perfT += dt; hudT += dt;
-  if (hudT > 0.25) { hudT = 0; drawRideHud(); }
+  if (hudT > 0.25) { hudT = 0; drawRideHud(); drawSession(); }
   if (perfT > 1) { drawPerf(Math.round(frames / perfT)); drawProfile(); perfT = 0; frames = 0; }
 }
 requestAnimationFrame(frame);
