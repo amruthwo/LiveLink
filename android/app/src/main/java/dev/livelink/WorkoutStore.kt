@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val MAX_WORKOUTS = 100
-private const val MIN_WORKOUT_S = 30
+private const val MIN_WORKOUT_S = 60     // shorter ones are false starts, not workouts
 private const val ROWER_DISTANCE_SCALE = 0.25
 
 // Packet fields, matching buildPacket() in the watch's LiveLinkField.mc.
@@ -121,7 +121,13 @@ class WorkoutStore(context: Context) {
 
     private fun summaryOf(file: File): JSONObject? {
         val cached = summaryFile(file)
-        if (cached.exists()) return JSONObject(cached.readText())
+        if (cached.exists()) {
+            val json = JSONObject(cached.readText())
+            // Kept under an older, shorter limit: drop it now unless it was starred.
+            if (json.optInt("seconds") >= MIN_WORKOUT_S || json.optBoolean("starred")) return json
+            remove(file)
+            return null
+        }
 
         val summary = summarize(file)
         if (summary == null) {

@@ -4,6 +4,7 @@ package dev.livelink.tv
 import android.app.Activity
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
@@ -50,6 +51,18 @@ class MainActivity : Activity() {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         }
+    }
+
+    // The WebView keeps the remote's OK button to itself (it never reaches the page
+    // as Enter), so hand it over directly.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (!ok) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            webView.evaluateJavascript("window.LLKEY && window.LLKEY('Enter')", null)
+        }
+        return true
     }
 
     override fun onPause() { super.onPause(); webView.onPause() }

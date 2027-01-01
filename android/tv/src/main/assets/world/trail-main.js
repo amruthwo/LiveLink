@@ -481,7 +481,10 @@ function switchWorld(d) {
   params.delete('plan');
   location.replace('trail.html?' + params.toString());
 }
-addEventListener('keydown', (e) => {
+// Keys from the remote: arrows arrive as keydown; OK comes from the app (LLKEY).
+window.LLKEY = (key) => onKey({ key });
+addEventListener('keydown', onKey);
+function onKey(e) {
   if (linked && session.state === 'waiting' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     switchWorld(e.key === 'ArrowRight' ? 1 : -1);
     return;
@@ -491,17 +494,17 @@ addEventListener('keydown', (e) => {
     flash(`Knob k${effort.knob}`);
     return;
   }
-  if (linked && endless) {
-    if (e.key === 'ArrowLeft') { sound = !sound; chime([660]); flash(sound ? 'Sound on' : 'Sound off'); }
-    else if (e.key === 'ArrowRight') showStats = !showStats;
-    return;
-  }
   if (e.key === 'Enter' && (linked || !plan)) {
     const i = LOOKS.findIndex(([id]) => id === lookId);
     lookId = LOOKS[(i + 1) % LOOKS.length][0];
     try { localStorage.setItem('look', lookId); } catch { /* private mode */ }
     applyLook();
     flash(`Look: ${LOOKS[(i + 1) % LOOKS.length][1]}`);
+    return;
+  }
+  if (linked && endless) {
+    if (e.key === 'ArrowLeft') { sound = !sound; chime([660]); flash(sound ? 'Sound on' : 'Sound off'); }
+    else if (e.key === 'ArrowRight') showStats = !showStats;
     return;
   }
   if (linked) {
@@ -522,7 +525,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { ride.s = Math.min(route.length - 100, ride.s + 1000); trail.setRider?.(ride.s); trail.update(camera, 0, true); }
   else if (e.key === 'ArrowLeft') { ride.s = Math.max(30, ride.s - 1000); trail.update(camera, 0, true); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') fpsCap = fpsCap === 60 ? 30 : 60;
-});
+}
 
 placeCamera();
 trail.update(camera, 0, true);

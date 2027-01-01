@@ -139,6 +139,8 @@ def route_plans():
                    blurb='Easy along McDonald Creek, then a steady 8 km climb.'),
         route_plan('trail_ridge', 'Trail Ridge Climb', 11, 'trail-ridge', 7,
                    blurb='The big one: 14 km of climbing toward the tundra.'),
+        route_plan('moab_river', 'Moab River Cruise', 12, 'moab-128', 5,
+                   blurb='Easy recovery spin beside the Colorado River, nearly flat.'),
     ]
 
 

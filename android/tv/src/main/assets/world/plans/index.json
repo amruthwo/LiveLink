@@ -40,5 +40,12 @@
   "name": "Trail Ridge Climb",
   "trail": "trail-ridge",
   "blurb": "The big one: 14 km of climbing toward the tundra."
+ },
+ {
+  "code": 12,
+  "id": "moab_river",
+  "name": "Moab River Cruise",
+  "trail": "moab-128",
+  "blurb": "Easy recovery spin beside the Colorado River, nearly flat."
  }
 ]

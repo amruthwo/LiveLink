@@ -179,11 +179,7 @@ export function roadMaterial(detail, sun, curve = null) {
         varying vec2 vSheen;     // sun glint, sky reflection
         ${curve ? curve.glsl : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        ${curve ? curve.place : `
-        // Past the near terrain (2.8 km) only the coarse horizon terrain is drawn,
-        // which smooths ridges away: sink the far road under it rather than let
-        // a distant switchback float in the sky.
-        transformed.y -= 200.0 * smoothstep(2600.0, 2780.0, distance((modelMatrix * vec4(transformed, 1.0)).xz, cameraPosition.xz));`}
+        ${curve ? curve.place : ''}
         vRoad = road;
         vec3 V = normalize((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition);
         float rs = max(dot(vec3(V.x, -V.y, V.z), sunDir), 0.0), r2 = rs * rs;
@@ -220,30 +216,21 @@ function terrainMaterial(map, detail, opts) {
   const m = new THREE.MeshBasicMaterial({ map, vertexColors: true });
   // three.js caches programs by onBeforeCompile's source text, which is the same
   // for the near and far terrain: without its own key, the far terrain could get
-  // the near program (no push-down) and swallow the road, or the other way round.
-  m.customProgramCacheKey = () => (opts.far ? 'terrain-far' : opts.sink ? 'terrain-verge' : 'terrain-near');
+  // the near program, or the other way round.
+  m.customProgramCacheKey = () => (opts.far ? 'terrain-far' : 'terrain-near');
   m.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: detail };
-    shader.uniforms.nearBox = { value: opts.nearBox || new THREE.Vector4() };
-    shader.uniforms.camXZ = opts.camXZ;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec2 vWorldXZ;
         varying float vWorldY;
         varying vec3 vN;
-        attribute vec3 terrN;
-        uniform vec4 nearBox;
-        uniform vec2 camXZ;`)
+        attribute vec3 terrN;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldXZ = wp.xz;
         vWorldY = wp.y;
-        vN = terrN;
-        ${opts.far ? `
-        float inside = step(nearBox.x, wp.x) * step(wp.x, nearBox.z) * step(nearBox.y, wp.z) * step(wp.z, nearBox.w);
-        float d = distance(wp.xz, camXZ);
-        transformed.y -= 3000.0 * inside * (1.0 - smoothstep(2450.0, 2750.0, d));` : ''}
-        ${opts.sink ? `transformed.y -= 200.0 * smoothstep(2600.0, 2780.0, distance(wp.xz, camXZ));` : ''}`);
+        vN = terrN;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec2 vWorldXZ;
@@ -351,13 +338,19 @@ class TiledTerrain {
       put(base + k, ix0 + c * stride, iz0 + r * stride, 0, c, r);
       put(base + skirt + k, ix0 + c * stride, iz0 + r * stride, 25 + 6 * stride, c, r);
     });
+    // hole: a box another terrain layer covers (the horizon terrain leaves out
+    // the near terrain's box). Quads wholly inside it aren't built at all.
+    const hole = this.hole;
+    const inHole = (i) => hole && pos[i * 3] > hole.x && pos[i * 3] < hole.z && pos[i * 3 + 2] > hole.y && pos[i * 3 + 2] < hole.w;
     const index = [];
     for (let r = 0; r < n - 1; r++) for (let c = 0; c < n - 1; c++) {
       const a = r * n + c, b = a + 1, d = a + n, e = d + 1;
+      if (inHole(a) && inHole(b) && inHole(d) && inHole(e)) continue;
       index.push(a, d, b, b, d, e); // counter-clockwise seen from above
     }
     for (let k = 0; k < skirt; k++) {
       const a = base + k, b = base + (k + 1) % skirt, a2 = a + skirt, b2 = b + skirt;
+      if (inHole(a) && inHole(b)) continue;
       index.push(a, a2, b, b, a2, b2, a, b, a2, b, b2, a2); // both windings: skirts face either way
     }
     const geo = new THREE.BufferGeometry();
@@ -848,7 +841,6 @@ export async function loadTrail(id, scene, renderer) {
   const group = new THREE.Group();
   scene.add(group);
   const detail = detailTexture();
-  const camXZ = { value: new THREE.Vector2() };
   const nm = meta.near;
   const nearGrid = { data: nearData, w: nm.w, h: nm.h, res: nm.res, x0: nm.x0, z0: nm.z0 };
   const nearImg = { w: nm.img.w, h: nm.img.h, res: nm.img.res, x0: nm.x0, z0: nm.z0 };
@@ -858,17 +850,21 @@ export async function loadTrail(id, scene, renderer) {
   const margin = 4 * nm.res;
   const nearBox = new THREE.Vector4(nm.x0 + margin, nm.z0 + margin, nm.x0 + (nm.w - 1) * nm.res - margin, nm.z0 + (nm.h - 1) * nm.res - margin);
 
-  const nearMat = terrainMaterial(nearTex, detail, { camXZ });
+  const nearMat = terrainMaterial(nearTex, detail, {});
+  // Near tiles cover the whole 8 m corridor box, down to 128 m steps far away, so
+  // the route's own terrain is always under the road and the plants.
   const near = new TiledTerrain(nearGrid, nearImg, nearMat,
-    [[450, 1], [1300, 2], [2800, 4]], 128, sun, group);
-  const far = new TiledTerrain(farGrid, farImg, terrainMaterial(farTex, detail, { far: true, nearBox, camXZ }),
-    // Under the near terrain (~2.8 km) it's pushed out of sight, so full detail there was wasted.
+    [[450, 1], [1300, 2], [2800, 4], [7000, 8], [1e9, 16]], 128, sun, group);
+  // The horizon terrain has a hole where the near terrain is. It used to be
+  // pushed underground there by the vertex shader instead, which left steep
+  // sheets of coarse 100 m ground cutting through the near terrain.
+  const far = new TiledTerrain(farGrid, farImg, terrainMaterial(farTex, detail, { far: true }),
     [[5000, 2], [16000, 4], [60000, 8]], 80, sun, group);
+  far.hole = nearBox;
 
   const route = new TrailRoute(meta);
   const road = roadMesh(route, detail, sun); road.userData.layer = 'road'; group.add(road);
-  // The verge runs the whole route, so it sinks out of sight past the near terrain like the road.
-  const vergeMeshes = buildVerge(route, meta.verge.offsets, vergeData, vergeCol, terrainMaterial(nearTex, detail, { camXZ, sink: true }), sun, nearImg);
+  const vergeMeshes = buildVerge(route, meta.verge.offsets, vergeData, vergeCol, nearMat, sun, nearImg);
   for (const m of vergeMeshes) group.add(m);
   const posts = buildPosts(route, meta.verge.offsets, vergeData, sun); posts.userData.layer = 'posts'; group.add(posts);
   const waterMat = waterMaterial(detail, sun);
@@ -908,7 +904,6 @@ export async function loadTrail(id, scene, renderer) {
     update(camera, dt = 0, force = false) {
       sky.position.copy(camera.position);
       waterMat.uniforms.time.value += dt;
-      camXZ.value.set(camera.position.x, camera.position.z);
       timer += dt;
       if (!force && timer < 0.2) return;
       timer = 0;

@@ -1,0 +1,104 @@
+{
+ "id": "moab_river",
+ "name": "Moab River Cruise",
+ "code": 12,
+ "cadence": [
+  80,
+  90
+ ],
+ "trail": "moab-128",
+ "blurb": "Easy recovery spin beside the Colorado River, nearly flat.",
+ "by": "distance",
+ "steps": [
+  {
+   "name": "Warm up k1",
+   "kind": "warmup",
+   "meters": 550,
+   "knob": 1,
+   "seconds": 69,
+   "grade": -0.3,
+   "at": 0,
+   "note": "1/4 turn from off. -0% from km 0.0."
+  },
+  {
+   "name": "Rolling k3",
+   "kind": "work",
+   "meters": 1300,
+   "knob": 3,
+   "seconds": 162,
+   "grade": 1.1,
+   "at": 550,
+   "note": "3/4 turn from off. +1% from km 0.6."
+  },
+  {
+   "name": "Descent k1",
+   "kind": "rest",
+   "meters": 550,
+   "knob": 1,
+   "seconds": 69,
+   "grade": -2.2,
+   "at": 1850,
+   "note": "1/4 turn from off. -2% from km 1.9."
+  },
+  {
+   "name": "Flat k2",
+   "kind": "rest",
+   "meters": 2650,
+   "knob": 2,
+   "seconds": 331,
+   "grade": 0.1,
+   "at": 2400,
+   "note": "1/2 turn from off. +0% from km 2.4."
+  },
+  {
+   "name": "Flat k1",
+   "kind": "rest",
+   "meters": 1200,
+   "knob": 1,
+   "seconds": 150,
+   "grade": -0.5,
+   "at": 5050,
+   "note": "1/4 turn from off. -0% from km 5.0."
+  },
+  {
+   "name": "Flat k2",
+   "kind": "rest",
+   "meters": 3100,
+   "knob": 2,
+   "seconds": 388,
+   "grade": 0.4,
+   "at": 6250,
+   "note": "1/2 turn from off. +0% from km 6.2."
+  },
+  {
+   "name": "Flat k1",
+   "kind": "rest",
+   "meters": 1250,
+   "knob": 1,
+   "seconds": 156,
+   "grade": -0.4,
+   "at": 9350,
+   "note": "1/4 turn from off. -0% from km 9.3."
+  },
+  {
+   "name": "Rolling k3",
+   "kind": "work",
+   "meters": 700,
+   "knob": 3,
+   "seconds": 88,
+   "grade": 0.9,
+   "at": 10600,
+   "note": "3/4 turn from off. +1% from km 10.6."
+  },
+  {
+   "name": "Flat k2",
+   "kind": "rest",
+   "meters": 4600,
+   "knob": 2,
+   "seconds": 575,
+   "grade": -0.0,
+   "at": 11300,
+   "note": "1/2 turn from off. -0% from km 11.3."
+  }
+ ]
+}
